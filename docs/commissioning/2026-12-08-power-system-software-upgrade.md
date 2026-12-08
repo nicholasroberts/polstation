@@ -126,7 +126,13 @@ The four cells sum to 13.308 V, consistent with the rounded 13.30 V pack reading
 
 ### Next validation tasks
 
-- [ ] Compare voltage, current sign, SoC, per-cell voltage and temperature directly with Fogstar app.
+- [x] Compare voltage, current sign, SoC, per-cell voltage and temperature directly with Fogstar app — user confirms all displayed values agree (2026-12-08; observational comparison, no captured screenshot).
 - [ ] Test repeated reads, disconnect/reconnect, running with phone app closed, Pi reboot, error recovery and stale-data handling.
 - [ ] Decide safe secret storage outside Git for eventual unattended service; keep access permissions narrow and do not log secret.
 - [ ] Add provenance and persistence, with BMS as a distinct source; **do not** enable SoC-based shutdown using this one sample.
+
+## Validation note: 2026-12-08 — manufacturer-app comparison
+
+User connected via the official Fogstar mobile app after the Pi diagnostic read and confirmed that **all compared measurements matched** the Pi's BLE telemetry: SoC, pack voltage/current, temperature, and individual cell voltages. This validates first-pass decoding and units against the manufacturer's app for this battery, but does **not** establish continuous BLE stability, SoC calibration against SmartShunt, long-term drift, or power-control readiness.
+
+Next: implement separately versioned diagnostic repeat sampling with UTC timestamps, explicit error/stale handling and reconnect tests, still without changing the deployed acquisition/dashboard services or enabling automated shutdown.
