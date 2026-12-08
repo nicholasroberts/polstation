@@ -1,7 +1,7 @@
 # Labbook: Polstation power-system and software upgrade
 
 Date: 2026-12-08  
-Status: Planned — **no steps executed on the Pi in this entry**
+Status: In progress — recorder stopped on Pi; BLE connectivity established; telemetry decoding unverified
 
 ## Context and scope
 
@@ -11,8 +11,8 @@ The five work packages below are sequential. Keep acquisition **off** until the 
 
 ## 1. Stop active acquisition — first task
 
-- [ ] Inspect service state and confirm what is actually acquiring data.
-- [ ] Stop the timed observation recorder and disable automatic activation; do not power off the Pi or delete existing records.
+- [x] Inspect service state and confirm what is actually acquiring data (recorder PID 968 before stopping).
+- [x] Stop the timed observation recorder and disable automatic activation; verified `inactive` / `disabled` / no process on Pi.
 - [ ] Check for timers, cron jobs or other services that could restart acquisition.
 - [ ] Confirm recording is stopped, note the last complete observation, and inspect logs for clean shutdown.
 - [ ] Leave SSH and dashboard available. Existing camera-preview services are a separate decision.
@@ -33,8 +33,8 @@ Expected results after stopping: `inactive` and `disabled`. If the service is no
 
 ## 2. Test Bluetooth to Fogstar battery
 
-- [ ] Check Raspberry Pi 5 Bluetooth controller using `bluetoothctl list` and `bluetoothctl show`.
-- [ ] Scan and identify the battery safely, distinguishing it from Victron and other BLE devices.
+- [x] Check Raspberry Pi 5 Bluetooth controller using `bluetoothctl list` and `bluetoothctl show` (powered on, central role supported).
+- [x] Scan and identify battery candidate `DA04SK01-300A` and `BatteryProtect HQ2552U6DPN` (confirm identity against Fogstar app).
 - [ ] Determine whether its BLE protocol can be read reliably on Linux, with supported authentication if required.
 - [ ] Compare readings against the Fogstar app: SoC, terminal voltage, charge/discharge current, cell voltages, temperature and BMS faults.
 - [ ] Record identifiers, permissions, reading cadence, failure/recovery behavior, and whether access survives reboot. Do not log credentials or sensitive keys.
@@ -85,3 +85,14 @@ Expected results after stopping: `inactive` and `disabled`. If the service is no
 3. Smart BatteryProtect telemetry availability without a GX device.
 4. Measured voltage, SoC and startup-current thresholds under real winter loads.
 5. Hardware needed (if any) to re-power the Pi after its orderly shutdown.
+
+## Progress record: 2026-12-08 — BLE commissioning
+
+- Recorder verified inactive and disabled; dashboard, sensor-preview and system-summary were running when inspected.
+- Pi 5 built-in Bluetooth: enabled and operational.
+- Battery candidate `DA04SK01-300A` at `A4:C1:37:59:D1:3D`: BLE connection succeeded and GATT services resolved. Vendor UUIDs `FF00` (`FF01` read/notify, `FF02`) and `FA00` were observed. Reading `FF01` returned 20 zero bytes, **not** battery SoC or voltage. No BMS configuration commands were sent.
+- Victron BatteryProtect identified as `BatteryProtect HQ2552U6DPN`. Other Victron advertisements exist but remain unmapped.
+- Added an optional, standalone `polstation-fogstar-diagnostic` command to the upgrade branch, using `aiobmsble` to attempt a targeted telemetry query. **Untested on Pi**, and not integrated into the dashboard, persistent logger, or shutdown controller.
+- Upstream `aiobmsble` requires Python 3.12+; core Polstation allows 3.11+. Check Pi Python and avoid touching the active deployed release.
+- The upstream library expressly warns not to rely on its readings for safety-critical protection. BatteryProtect and independent battery protection remain primary.
+- Commissioning instructions: [Fogstar BLE diagnostic](../fogstar-ble-diagnostic.md).
