@@ -27,7 +27,7 @@ When the tests pass, prepare the BMS application-level secret in a **Pi-local fi
 umask 077
 mkdir -p ~/.config/polstation
 read -r -s -p 'Fogstar JBD secret: ' FOGSTAR_SECRET; echo
-printf '%s\\n' "$FOGSTAR_SECRET" > ~/.config/polstation/fogstar-jbd-secret
+printf '%s\n' "$FOGSTAR_SECRET" > ~/.config/polstation/fogstar-jbd-secret
 unset FOGSTAR_SECRET
 chmod 600 ~/.config/polstation/fogstar-jbd-secret
 ```
