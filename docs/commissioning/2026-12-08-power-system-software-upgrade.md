@@ -35,7 +35,7 @@ Expected results after stopping: `inactive` and `disabled`. If the service is no
 
 - [x] Check Raspberry Pi 5 Bluetooth controller using `bluetoothctl list` and `bluetoothctl show` (powered on, central role supported).
 - [x] Scan and identify battery candidate `DA04SK01-300A` and `BatteryProtect HQ2552U6DPN` (confirm identity against Fogstar app).
-- [ ] Determine whether its BLE protocol can be read reliably on Linux, with supported authentication if required.
+- [x] Demonstrated first authenticated Linux BLE telemetry read with aiobmsble 0.33.0 JBD driver; repeated polling, reconnect and reboot reliability remain to be tested.
 - [ ] Compare readings against the Fogstar app: SoC, terminal voltage, charge/discharge current, cell voltages, temperature and BMS faults.
 - [ ] Record identifiers, permissions, reading cadence, failure/recovery behavior, and whether access survives reboot. Do not log credentials or sensitive keys.
 
@@ -96,3 +96,37 @@ Expected results after stopping: `inactive` and `disabled`. If the service is no
 - Upstream `aiobmsble` requires Python 3.12+; core Polstation allows 3.11+. Check Pi Python and avoid touching the active deployed release.
 - The upstream library expressly warns not to rely on its readings for safety-critical protection. BatteryProtect and independent battery protection remain primary.
 - Commissioning instructions: [Fogstar BLE diagnostic](../fogstar-ble-diagnostic.md).
+
+## Progress record: 2026-12-08 09:34 UTC — first authenticated Fogstar telemetry
+
+**Verified on Raspberry Pi 5 diagnostic checkout of `polstation_upgrade`, not the deployed systemd release.** Device `DA04SK01-300A` at `A4:C1:37:59:D1:3D` identified as `aiobmsble.bms.jbd_bms.BMS`; Python 3.13.5, aiobmsble 0.33.0, bleak 3.1.0. Bluetooth scan and connection, then authenticated information (`0x03`) and cell-voltage (`0x04`) reads succeeded.
+
+The printed battery PIN was **rejected** by the JBD application-level handshake; the tested six-zero application secret **was accepted**. This is distinct from the battery's printed PIN. No credentials have been committed to the repository, and no BMS settings were changed.
+
+First actual response at `2026-12-08T09:34:56.398613+00:00`:
+
+| Measurement | Value |
+| --- | ---: |
+| Pack voltage | 13.30 V |
+| Current | −0.84 A (discharging) |
+| Power | −11.172 W |
+| BMS SoC | 92% |
+| Reported charge | 308.25 Ah |
+| Design capacity | 334 Ah |
+| Cycles | 1 |
+| Temperature | 16.9 °C (three cell sensors, same reading) |
+| Cell voltages | 3.329, 3.330, 3.328, 3.321 V |
+| Max–min cell voltage | 0.009 V |
+| Balancer | 0 (inactive) |
+| BMS problem code | 0 |
+| Charge and discharge MOSFETs | both enabled |
+| Reported battery charging | false |
+
+The four cells sum to 13.308 V, consistent with the rounded 13.30 V pack reading. The 11.17 W measured draw is close to the anticipated ~11 W baseline, but do not assume the full instrument load or battery protection behavior is verified on this basis. Derived library fields (e.g. `cycle_capacity` and `runtime`) require independent unit/meaning verification; do not map to dashboard until checked. BMS SoC is not necessarily identical to SmartShunt SoC.
+
+### Next validation tasks
+
+- [ ] Compare voltage, current sign, SoC, per-cell voltage and temperature directly with Fogstar app.
+- [ ] Test repeated reads, disconnect/reconnect, running with phone app closed, Pi reboot, error recovery and stale-data handling.
+- [ ] Decide safe secret storage outside Git for eventual unattended service; keep access permissions narrow and do not log secret.
+- [ ] Add provenance and persistence, with BMS as a distinct source; **do not** enable SoC-based shutdown using this one sample.
