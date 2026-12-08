@@ -14,7 +14,10 @@ class FogstarDiagnosticTests(unittest.TestCase):
     def test_version_033_matching_api_is_available(self):
         # Fail early if the optional dependency changes its public API.
         from aiobmsble.utils import bms_matching
+        from aiobmsble.basebms import BaseBMS
         self.assertTrue(callable(bms_matching))
+        self.assertTrue(callable(BaseBMS.async_update))
+        self.assertFalse(hasattr(BaseBMS, "update"))
 
     def test_selects_only_requested_address_case_insensitively(self):
         fogstar = SimpleNamespace(address="A4:C1:37:59:D1:3D")
