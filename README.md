@@ -213,3 +213,8 @@ Keep raw images, normal experimental data, logs, local configuration and large
 calibration arrays outside Git. Small reviewed calibration metadata and procedures
 may be tracked. Repository visibility is managed on GitHub; this scaffold does
 not verify or change its visibility.
+
+
+## Power telemetry upgrade (development)
+
+The `polstation_upgrade` branch adds Fogstar and Victron read-only collection, a power API, and the rolling 24-hour SOC and signed-power dashboard. These are not deployed or activated by merging code alone. See [power telemetry and dashboard commissioning](docs/power-telemetry-dashboard.md) for the protected-key setup, pilot commands, tests and unresolved field checks.
