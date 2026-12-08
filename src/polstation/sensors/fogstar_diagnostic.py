@@ -7,6 +7,7 @@ import asyncio
 from datetime import datetime, timezone
 import json
 import sys
+import traceback
 
 
 def select_device(discovered, address):
@@ -62,13 +63,17 @@ def main(argv=None):
     )
     parser.add_argument("--address", required=True, help="Bluetooth MAC address (not saved to Git)")
     parser.add_argument("--scan-seconds", type=float, default=15.0)
+    parser.add_argument("--debug", action="store_true", help="Print traceback for commissioning faults")
     args = parser.parse_args(argv)
     if not 1 <= args.scan_seconds <= 60:
         parser.error("--scan-seconds must be between 1 and 60")
     try:
         result = asyncio.run(query_once(args.address, timeout=args.scan_seconds))
     except Exception as exc:
-        print(f"Fogstar BLE diagnostic unavailable: {exc}", file=sys.stderr)
+        detail = str(exc) or repr(exc)
+        print(f"Fogstar BLE diagnostic unavailable ({type(exc).__name__}): {detail}", file=sys.stderr)
+        if args.debug:
+            traceback.print_exc(file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2, default=str, allow_nan=False))
     return 0
