@@ -56,7 +56,7 @@ def entry(name, state, measurements=None, error_type=None, sampled=None):
 
 def publish(root, name, data):
     root = Path(root)
-    folder = root / "victron"
+    folder = root / "power" / "victron"
     folder.mkdir(parents=True, exist_ok=True)
     write_json(folder / f"{name}-latest.json", data, replace=True)
     history = folder / "history"
