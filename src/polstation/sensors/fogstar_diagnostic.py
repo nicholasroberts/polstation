@@ -21,11 +21,12 @@ async def query_once(address, *, timeout=15.0):
     """Use aiobmsble's supported protocol detection; no raw BLE control commands."""
     try:
         from bleak import BleakScanner
-        from aiobmsble.utils import identify
+        from aiobmsble.utils import bms_matching
     except ImportError as exc:
         raise RuntimeError(
-            "Bluetooth diagnostic dependencies missing. Install the "
-            "'fogstar-diagnostic' optional extra in a Python >=3.12 environment."
+            f"Cannot import Bluetooth library API: {exc}. "
+            "This diagnostic targets aiobmsble 0.33.x; reinstall "
+            "the pinned 'fogstar-diagnostic' extra if versions differ."
         ) from exc
 
     discovered = await BleakScanner.discover(timeout=timeout, return_adv=True)
@@ -33,7 +34,7 @@ async def query_once(address, *, timeout=15.0):
     if result is None:
         raise RuntimeError("Target BLE device not found. Check battery and phone-app connection.")
     device, advertisement = result
-    classes = await identify(advertisement, device.address)
+    classes = await bms_matching(advertisement, device.address)
     if not classes:
         raise RuntimeError(
             f"Device {device.name or 'unnamed'} detected but its protocol is not "
