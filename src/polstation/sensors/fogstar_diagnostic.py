@@ -43,7 +43,7 @@ async def query_once(address, *, timeout=15.0):
     # A single, targeted query. The library handles protocol-specific telemetry
     # requests; its data are NOT validated for automatic power-off decisions.
     async with classes[0](ble_device=device) as bms:
-        sample = await bms.update()
+        sample = await bms.async_update()
     if not sample:
         raise RuntimeError("BMS returned no usable telemetry")
     return {
