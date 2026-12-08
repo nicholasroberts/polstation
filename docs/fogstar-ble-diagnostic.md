@@ -10,7 +10,7 @@ The Pi 5 Bluetooth controller is working. The likely Fogstar Drift Gen2 12V 334A
 
 All changes originate on `polstation_upgrade`. Keep `/opt/polstation/current` and deployed systemd units unchanged until a reviewed, versioned release is prepared. This command is **not** part of `polstation-sensor-preview` and does not enable a recorder.
 
-The upstream [aiobmsble](https://github.com/patman15/aiobmsble) protocol library requires Python **3.12+**; the existing Polstation application can run on 3.11. Check the Pi interpreter first with `python3 --version`. If 3.12 is absent, stop here and plan a compatible versioned diagnostic release rather than changing the running virtual environment.
+The diagnostic is pinned to **aiobmsble 0.33.x** because its discovery API is `bms_matching` (newer prerelease versions use `identify`). The upstream [aiobmsble](https://github.com/patman15/aiobmsble) library requires Python **3.12+**; the existing Polstation application can run on 3.11. Check the Pi interpreter first with `python3 --version`. If 3.12 is absent, stop here and plan a compatible versioned diagnostic release rather than changing the running virtual environment.
 
 On a checked-out, versioned test release of this branch in a separate virtual environment:
 
@@ -34,3 +34,19 @@ The diagnostic scans for *only* the requested address, asks the library to ident
 4. Keep secrets, paired-device tokens and local device configuration out of Git. Review diagnostic logs before sharing (BLE addresses may need redaction).
 
 References: [aiobmsble quick start](https://patman15.github.io/aiobmsble/aiobmsble.html), [Fogstar Drift Gen2 product](https://www.fogstar.co.uk/products/fogstar-drift-12v-334ah-lithium-leisure-battery-gen2).
+
+## 8 December compatibility fix
+
+The initial Pi run raised a misleading "dependencies missing" error even though `aiobmsble 0.33.0` and `bleak 3.1.0` were installed. The actual traceback showed `identify` is unavailable from `aiobmsble.utils` in version 0.33.0. The diagnostic now imports the version-appropriate `bms_matching`, pins the 0.33 family, and reports underlying import errors instead of hiding them. A regression test checks this import when the optional extra is installed.
+
+On the isolated Pi diagnostic checkout, after pulling the branch:
+
+```sh
+git pull --ff-only origin polstation_upgrade
+python -m pip install -e '.[fogstar-diagnostic]'
+python -m unittest discover -s tests -v
+python -c 'from aiobmsble.utils import bms_matching; print("BMS matching API OK")'
+polstation-fogstar-diagnostic --address A4:C1:37:59:D1:3D
+```
+
+Do not copy this change into the deployed release or enable any power-dependent action until real readings are validated.
