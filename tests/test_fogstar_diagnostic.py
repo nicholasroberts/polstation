@@ -26,6 +26,24 @@ class FogstarDiagnosticTests(unittest.TestCase):
         self.assertEqual(select_device(devices, "a4:c1:37:59:d1:3d"), (fogstar, "fogstar-advert"))
         self.assertIsNone(select_device(devices, "00:00:00:00:00:00"))
 
+
+    def test_authentication_secret_passed_only_from_prompt(self):
+        async def diagnostic(_address, *, timeout, secret):
+            self.assertEqual(secret, "000000")
+            self.assertEqual(timeout, 15.0)
+            return {"measurements": {"voltage": 13.2}}
+        with patch("polstation.sensors.fogstar_diagnostic.getpass", return_value="000000"):
+            with patch("polstation.sensors.fogstar_diagnostic.query_once", diagnostic):
+                with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                    self.assertEqual(main(["--address", "A4:C1:37:59:D1:3D", "--authenticate"]), 0)
+        self.assertNotIn("000000", stdout.getvalue())
+
+    def test_empty_authentication_secret_rejected(self):
+        with patch("polstation.sensors.fogstar_diagnostic.getpass", return_value=""):
+            with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
+                main(["--address", "A4:C1:37:59:D1:3D", "--authenticate"])
+        self.assertEqual(raised.exception.code, 2)
+
     def test_invalid_scan_interval_rejected_before_accessing_bluetooth(self):
         with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
             main(["--address", "A4:C1:37:59:D1:3D", "--scan-seconds", "0"])
