@@ -1,0 +1,36 @@
+"""Hardware-free tests for the opt-in Fogstar BLE commissioning diagnostic."""
+import io
+from contextlib import redirect_stderr
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from polstation.sensors.fogstar_diagnostic import main, select_device
+
+
+class FogstarDiagnosticTests(unittest.TestCase):
+    def test_selects_only_requested_address_case_insensitively(self):
+        fogstar = SimpleNamespace(address="A4:C1:37:59:D1:3D")
+        other = SimpleNamespace(address="D7:FD:65:D4:6A:43")
+        devices = {"a": (other, object()), "b": (fogstar, "fogstar-advert")}
+        self.assertEqual(select_device(devices, "a4:c1:37:59:d1:3d"), (fogstar, "fogstar-advert"))
+        self.assertIsNone(select_device(devices, "00:00:00:00:00:00"))
+
+    def test_invalid_scan_interval_rejected_before_accessing_bluetooth(self):
+        with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
+            main(["--address", "A4:C1:37:59:D1:3D", "--scan-seconds", "0"])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_query_failure_returns_nonzero(self):
+        async def failure(*_args, **_kwargs):
+            raise RuntimeError("BMS not found")
+        stderr = io.StringIO()
+        with patch("polstation.sensors.fogstar_diagnostic.query_once", failure):
+            with redirect_stderr(stderr):
+                code = main(["--address", "A4:C1:37:59:D1:3D"])
+        self.assertEqual(code, 1)
+        self.assertIn("BMS not found", stderr.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
