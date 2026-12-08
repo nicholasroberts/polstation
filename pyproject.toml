@@ -24,6 +24,7 @@ polstation-sensor-preview = "polstation.sensors.preview:main"
 polstation-camera-linearity = "polstation.calibration.linearity:main"
 polstation-observation-recorder = "polstation.acquisition.recording:main"
 polstation-fogstar-diagnostic = "polstation.sensors.fogstar_diagnostic:main"
+polstation-fogstar-collector = "polstation.sensors.fogstar_collector:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
