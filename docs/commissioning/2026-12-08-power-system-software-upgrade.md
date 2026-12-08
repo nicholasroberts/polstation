@@ -136,3 +136,14 @@ The four cells sum to 13.308 V, consistent with the rounded 13.30 V pack reading
 User connected via the official Fogstar mobile app after the Pi diagnostic read and confirmed that **all compared measurements matched** the Pi's BLE telemetry: SoC, pack voltage/current, temperature, and individual cell voltages. This validates first-pass decoding and units against the manufacturer's app for this battery, but does **not** establish continuous BLE stability, SoC calibration against SmartShunt, long-term drift, or power-control readiness.
 
 Next: implement separately versioned diagnostic repeat sampling with UTC timestamps, explicit error/stale handling and reconnect tests, still without changing the deployed acquisition/dashboard services or enabling automated shutdown.
+
+## Sampling policy and implementation: 2026-12-08
+
+For the intended **12-month autonomous deployment** and **10-minute image cadence**, the user selected **one Fogstar BMS poll per 60 seconds**, rather than 30 seconds. This is the default in the new, opt-in `polstation-fogstar-collector` utility, developed entirely on the `polstation_upgrade` GitHub branch.
+
+- Each successful sample produces timestamped `latest.json` and an append-only UTC daily `fogstar-YYYY-MM-DD.jsonl` line in a separate telemetry directory, preserving raw images and historical observations.
+- Each failed read produces `state=unavailable` with **no carried-forward measurements**, and the following scheduled poll attempts a fresh scan, reconnection and authentication.
+- Readout is non-controlling: no BMS setting changes, no shutdown actions; the output is explicitly marked `safety_critical=false`.
+- The Bluetooth authentication secret comes from a permission-restricted (0600) file *outside* Git. No secret is passed on the command line or written to the JSON logs.
+- The initial implementation deliberately reconnects at each poll; assess reliability and Bluetooth duty-cycle after hardware testing. This may be refined to persistent connections, only after testing.
+- **Not yet field commissioned**: collector unit tests must pass on Pi; a bounded live pilot is required before adding a systemd unit, dashboard wiring or protection logic. Evaluate disk growth, retention/rotation, clock validity and recovery from reboot during long-run testing.
