@@ -73,6 +73,8 @@ async function refreshPower() {
     setPower('power-solar',powerValue(s.solar_power_w,1,'W'));
     setPower('power-runtime',finitePower(s.remaining_mins_estimate) ? `${(s.remaining_mins_estimate/60).toFixed(1)} hours` : '—');
     setPower('power-charge-stage',s.charging_state || '—');
+    setPower('power-charge-current',powerValue(s.charging_current_a,2,'A'));
+    setPower('power-battery-temp',powerValue(s.fogstar_temperature_c,1,'°C'));
     setPower('power-fogstar',`Fogstar BMS · ${sourceState(sources.fogstar)} · SOC ${powerValue(s.fogstar_soc_percent,0,'%')}`);
     setPower('power-mppt',`SmartSolar · ${sourceState(sources.smartsolar)} · today ${powerValue(s.yield_today_kwh,2,'kWh')}`);
     setPower('power-last-sample',`SmartShunt · ${sourceState(sources.smartshunt)}`);
@@ -84,7 +86,7 @@ async function refreshPower() {
     drawPowerGraph('power-flow-graph',rows,'power_w',{positive:true});
   } catch(e) {
     setPower('power-health','Power telemetry unavailable');
-    for(const id of ['power-soc','power-voltage','power-net','power-solar','power-runtime','power-charge-stage'])setPower(id,'—');
+    for(const id of ['power-soc','power-voltage','power-net','power-solar','power-runtime','power-charge-stage','power-charge-current','power-battery-temp'])setPower(id,'—');
     selectPower('power-monitor').dataset.state='unavailable';
   }
 }
