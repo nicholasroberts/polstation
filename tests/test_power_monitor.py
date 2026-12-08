@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from polstation.web.power import snapshot, history
-from polstation.sensors.victron_collector import serialize, entry
+from polstation.sensors.victron_collector import serialize, entry, publish
 
 
 class PowerReadTests(unittest.TestCase):
@@ -68,6 +68,11 @@ class PowerReadTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["power_w"], -13.3)
         self.assertIsNone(rows[1]["soc"])
+
+    def test_collector_writes_to_dashboard_power_path(self):
+        publish(self.root, "smartshunt", entry("smartshunt", "starting"))
+        self.assertTrue((self.root / "power/victron/smartshunt-latest.json").is_file())
+        self.assertEqual(len(list((self.root / "power/victron/history").glob("smartshunt-*.jsonl"))), 1)
 
     def test_serialize_enum_and_nonfinite(self):
         from enum import Enum
