@@ -5,6 +5,7 @@
 <title>Remote SkyPolStation · Instrument dashboard</title>
 <link rel="stylesheet" href="/static/dashboard.css">
 <script src="/static/dashboard.js" defer></script>
+<script src="/static/power.js" defer></script>
 </head>
 <body>
 <header><a class="brand" href="/">◉ <span>polstation</span></a><span class="header-note">SKY POLARIZATION INSTRUMENT</span><span class="local">● LOCAL PREVIEW</span></header>
@@ -20,6 +21,23 @@
     <article class="telemetry-card" id="battery-card"><div class="telemetry-card-heading"><div><span class="channel">ENERGY STORAGE</span><h3>Battery</h3></div><span class="sensor-badge">Unavailable</span></div><strong class="hero-value" id="battery-soc">—</strong><span class="hero-label">Controller state of charge</span><dl><div><dt>Voltage</dt><dd id="battery-voltage">—</dd></div><div><dt>Net current</dt><dd id="battery-current">—</dd></div><div><dt>Temperature</dt><dd id="battery-temperature">—</dd></div><div><dt>Voltage state</dt><dd id="battery-state">—</dd></div></dl></article>
     <article class="telemetry-card" id="power-card"><div class="telemetry-card-heading"><div><span class="channel">LOAD AND ENERGY</span><h3>Controller</h3></div><span class="sensor-badge">Unavailable</span></div><strong class="hero-value" id="load-power">—</strong><span class="hero-label">Load power</span><dl><div><dt>Load current</dt><dd id="load-current">—</dd></div><div><dt>Controller temp.</dt><dd id="controller-temperature">—</dd></div><div><dt>Generated today</dt><dd id="generated-today">—</dd></div><div><dt>Consumed today</dt><dd id="consumed-today">—</dd></div></dl><div class="sensor-age" id="controller-age">No sample</div></article>
   </div>
+</section>
+<section class="power-monitor" id="power-monitor" aria-labelledby="power-monitor-title">
+<div class="telemetry-heading"><div><span class="eyebrow">24-HOUR POWER SYSTEM MONITORING</span><h2 id="power-monitor-title">Battery and solar</h2></div><span id="power-health" role="status">Waiting for telemetry…</span></div>
+<div class="power-metrics">
+<div><span>BATTERY CHARGE · SMARTSHUNT</span><strong id="power-soc">—</strong></div>
+<div><span>BATTERY VOLTAGE</span><strong id="power-voltage">—</strong></div>
+<div><span>NET BATTERY POWER</span><strong id="power-net">—</strong></div>
+<div><span>SOLAR GENERATION</span><strong id="power-solar">—</strong></div>
+<div><span>ESTIMATED REMAINING</span><strong id="power-runtime">—</strong></div>
+<div><span>CHARGING STATE</span><strong id="power-charge-stage">—</strong></div>
+</div>
+<div class="power-plots">
+<article><div class="power-plot-heading"><h3>Battery charge</h3><span>SmartShunt SOC · 24 hours</span></div><svg id="power-soc-graph" role="img" aria-label="Battery state of charge over 24 hours" viewBox="0 0 600 130" preserveAspectRatio="none"></svg></article>
+<article><div class="power-plot-heading"><h3>Battery power</h3><span>Charging above zero · discharging below</span></div><svg id="power-flow-graph" role="img" aria-label="Battery charge and discharge power over 24 hours" viewBox="0 0 600 130" preserveAspectRatio="none"></svg></article>
+</div>
+<div class="power-foot"><span id="power-fogstar">Fogstar BMS · unavailable</span><span id="power-mppt">MPPT · unavailable</span><span id="power-last-sample">No samples received</span></div>
+<p class="power-note">Net battery power is based on SmartShunt voltage × current, not individual instrument consumption. Runtime is a changing SmartShunt estimate, not guaranteed autonomy. Gaps indicate missing or stale measurements; values never silently carry forward.</p>
 </section>
 <section class="toolbar"><div><h2>Camera previews</h2><span id="connection" role="status">Connecting to preview source…</span></div><label id="scenario-control">Demo scenario <select id="scenario"><option value="live">All cameras live</option><option value="faults">Stale + disconnected</option></select></label></section>
 <div id="error" class="error" role="alert" hidden></div>
