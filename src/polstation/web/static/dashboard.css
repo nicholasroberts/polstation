@@ -101,3 +101,23 @@ footer{display:flex;justify-content:space-between;gap:20px;color:var(--muted);bo
 footer{flex-direction:column}
 .banner{line-height:1.5}
 }
+
+/* Read-only power telemetry: compact, responsive, no dependency on camera preview. */
+.power-monitor{margin:32px 0 0;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:20px}
+.power-monitor[data-state=degraded],.power-monitor[data-state=unavailable]{border-color:#786442}
+.power-monitor .telemetry-heading{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:16px}
+.power-monitor .telemetry-heading span[role=status]{font-size:12px;color:var(--muted)}
+.power-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:17px}
+.power-metrics>div{background:#101a1d;border:1px solid var(--line);border-radius:7px;padding:13px 15px;min-width:0}
+.power-metrics span{display:block;font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:7px}
+.power-metrics strong{font-size:21px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.power-plots{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.power-plots article{background:#101a1d;border:1px solid var(--line);border-radius:7px;padding:13px}
+.power-plot-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.power-plot-heading h3{font-size:15px;margin:0}
+.power-plot-heading span,.power-foot,.power-note{color:var(--muted);font-size:11px}
+.power-plots svg{display:block;width:100%;height:150px;margin-top:12px}
+.power-foot{display:flex;flex-wrap:wrap;gap:12px 24px;padding:15px 0 8px}
+.power-note{margin-top:3px;line-height:1.5}
+@media(max-width:800px){.power-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.power-plots{grid-template-columns:1fr}}
+@media(max-width:450px){.power-metrics strong{font-size:17px}.power-monitor{padding:13px}}
