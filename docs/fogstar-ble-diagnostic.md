@@ -50,3 +50,18 @@ polstation-fogstar-diagnostic --address A4:C1:37:59:D1:3D
 ```
 
 Do not copy this change into the deployed release or enable any power-dependent action until real readings are validated.
+
+## 8 December: JBD read timeout and optional authentication
+
+On the Pi, the BMS was found and identified as `aiobmsble.bms.jbd_bms.BMS`, but `async_update()` timed out at the first JBD read request (`0x03`). That is **not** proof of a BLE transport failure: the device connected and reached the command wait. A different Fogstar Drift model was reported to require a JBD application-level authentication exchange before handling ordinary read commands ([BMS_BLE-HA #622](https://github.com/patman15/BMS_BLE-HA/issues/622)). This *may or may not* apply to the user's `DA04SK01-300A` battery.
+
+The version-pinned upstream JBD driver already implements this optional handshake using `BMSConfig(secret=...)`. Polstation's test utility now exposes `--authenticate` which **prompts without echo**; the secret is neither saved in a file nor included in command-line arguments, Git history, or JSON output. Do not put a secret in a command line or send it in a chat transcript. No battery settings or MOSFET control functions are used; the handshake is not a battery configuration change.
+
+At the isolated upgrade checkout after pulling and running tests:
+
+```sh
+bluetoothctl disconnect A4:C1:37:59:D1:3D
+polstation-fogstar-diagnostic --address A4:C1:37:59:D1:3D --scan-seconds 30 --authenticate --debug
+```
+
+For a specific *other* Fogstar model, a six-zero factory default was reported by users in the linked issue. Do not assume that is the user's battery secret or brute-force it. If appropriate, verify the default with Fogstar documentation/app or support first. Compare any resulting battery values with the official app, particularly current and capacity scaling, which have been contested for certain Fogstar firmware variants.
