@@ -6,6 +6,7 @@ import argparse
 import asyncio
 from datetime import datetime, timezone
 import json
+from getpass import getpass
 import sys
 import traceback
 
@@ -18,10 +19,11 @@ def select_device(discovered, address):
     return None
 
 
-async def query_once(address, *, timeout=15.0):
+async def query_once(address, *, timeout=15.0, secret=None):
     """Use aiobmsble's supported protocol detection; no raw BLE control commands."""
     try:
         from bleak import BleakScanner
+        from aiobmsble import BMSConfig
         from aiobmsble.utils import bms_matching
     except ImportError as exc:
         raise RuntimeError(
@@ -43,7 +45,9 @@ async def query_once(address, *, timeout=15.0):
         )
     # A single, targeted query. The library handles protocol-specific telemetry
     # requests; its data are NOT validated for automatic power-off decisions.
-    async with classes[0](ble_device=device) as bms:
+    # The library uses secret only for an application-level authentication
+    # handshake. No battery settings or FET controls are called here.
+    async with classes[0](ble_device=device, config=BMSConfig(secret=secret or "")) as bms:
         sample = await bms.async_update()
     if not sample:
         raise RuntimeError("BMS returned no usable telemetry")
@@ -64,11 +68,15 @@ def main(argv=None):
     parser.add_argument("--address", required=True, help="Bluetooth MAC address (not saved to Git)")
     parser.add_argument("--scan-seconds", type=float, default=15.0)
     parser.add_argument("--debug", action="store_true", help="Print traceback for commissioning faults")
+    parser.add_argument("--authenticate", action="store_true", help="Prompt for an optional application-level BMS secret (not echoed or logged)")
     args = parser.parse_args(argv)
     if not 1 <= args.scan_seconds <= 60:
         parser.error("--scan-seconds must be between 1 and 60")
+    secret = getpass("BMS application-level secret: ") if args.authenticate else None
+    if args.authenticate and (not secret or not secret.isascii() or len(secret) > 32):
+        parser.error("BMS secret must be 1-32 ASCII characters")
     try:
-        result = asyncio.run(query_once(args.address, timeout=args.scan_seconds))
+        result = asyncio.run(query_once(args.address, timeout=args.scan_seconds, secret=secret))
     except Exception as exc:
         detail = str(exc) or repr(exc)
         print(f"Fogstar BLE diagnostic unavailable ({type(exc).__name__}): {detail}", file=sys.stderr)
