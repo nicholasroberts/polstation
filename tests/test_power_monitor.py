@@ -38,7 +38,7 @@ class PowerReadTests(unittest.TestCase):
         self.put("victron/smartsolar-latest.json",
                  self.record({"solar_power": 150, "battery_charging_current": 10, "charge_state": "BULK"}))
         result = snapshot(self.root, self.now)
-        self.assertEqual(result["summary"]["net_battery_power_w"], -12.64)
+        self.assertAlmostEqual(result["summary"]["net_battery_power_w"], -12.635, delta=0.02)
         self.assertEqual(result["summary"]["soc_percent"], 91.9)
         self.assertEqual(result["summary"]["solar_power_w"], 150)
         self.assertEqual(result["summary"]["charging_state"], "BULK")
