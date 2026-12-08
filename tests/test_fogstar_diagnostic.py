@@ -31,6 +31,18 @@ class FogstarDiagnosticTests(unittest.TestCase):
             main(["--address", "A4:C1:37:59:D1:3D", "--scan-seconds", "0"])
         self.assertEqual(raised.exception.code, 2)
 
+
+    def test_empty_exception_message_reports_type_and_traceback(self):
+        async def failure(*_args, **_kwargs):
+            raise TimeoutError()
+        stderr = io.StringIO()
+        with patch("polstation.sensors.fogstar_diagnostic.query_once", failure):
+            with redirect_stderr(stderr):
+                code = main(["--address", "A4:C1:37:59:D1:3D", "--debug"])
+        self.assertEqual(code, 1)
+        self.assertIn("TimeoutError", stderr.getvalue())
+        self.assertIn("Traceback", stderr.getvalue())
+
     def test_query_failure_returns_nonzero(self):
         async def failure(*_args, **_kwargs):
             raise RuntimeError("BMS not found")
