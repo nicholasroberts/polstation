@@ -14,6 +14,7 @@ dependencies = ["PyYAML>=6.0,<7"]
 sensor-preview = ["minimalmodbus>=2.1,<3", "RPi.bme280>=0.2.4,<1"]
 calibration = ["numpy>=1.26,<3", "matplotlib>=3.8,<4"]
 fogstar-diagnostic = ["aiobmsble[cli]>=0.33,<0.34"]
+victron-telemetry = ["victron-ble>=0.9.4,<0.10"]
 
 [project.scripts]
 polstation-acquisition = "polstation.acquisition.service:main"
@@ -25,6 +26,7 @@ polstation-camera-linearity = "polstation.calibration.linearity:main"
 polstation-observation-recorder = "polstation.acquisition.recording:main"
 polstation-fogstar-diagnostic = "polstation.sensors.fogstar_diagnostic:main"
 polstation-fogstar-collector = "polstation.sensors.fogstar_collector:main"
+polstation-victron-collector = "polstation.sensors.victron_collector:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
