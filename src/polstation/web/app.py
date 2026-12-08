@@ -8,6 +8,7 @@ from polstation.cameras.preview import FilePreviewSource
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from polstation.config import load_config
 from polstation.health.status import read
+from polstation.web.power import snapshot as power_snapshot, history as power_history
 
 PAGE = b"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>Polstation status</title><h1>Polstation</h1>
@@ -28,7 +29,7 @@ def make_handler(config, preview_source=None):
             if request.path == "/":
                 body = files("polstation.web").joinpath("static/dashboard.html").read_bytes() if preview_source else PAGE
                 code, content_type = 200, "text/html; charset=utf-8"
-            elif request.path in ("/static/dashboard.css", "/static/dashboard.js") and preview_source:
+            elif request.path in ("/static/dashboard.css", "/static/dashboard.js", "/static/power.js") and preview_source:
                 name = request.path.rsplit("/", 1)[1]
                 content_type = "text/css" if name.endswith(".css") else "text/javascript"
                 code, body = 200, files("polstation.web").joinpath("static", name).read_bytes()
@@ -39,6 +40,10 @@ def make_handler(config, preview_source=None):
                 except ValueError as error:
                     code, body = 400, json.dumps({"error": str(error)}).encode()
                 content_type = "application/json"
+            elif request.path in ("/api/power", "/api/power/history"):
+                root = config["storage"]["state_root"]
+                result = power_snapshot(root) if request.path == "/api/power" else power_history(root)
+                code, content_type, body = 200, "application/json", json.dumps(result).encode()
             elif self.path == "/api/status":
                 status = read(config)
                 code = 503 if status["stale"] or status["state"] != "scaffold_idle" else 200
