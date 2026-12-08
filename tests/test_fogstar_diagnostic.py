@@ -1,5 +1,6 @@
 """Hardware-free tests for the opt-in Fogstar BLE commissioning diagnostic."""
 import io
+import importlib.util
 from contextlib import redirect_stderr
 from types import SimpleNamespace
 import unittest
@@ -9,6 +10,12 @@ from polstation.sensors.fogstar_diagnostic import main, select_device
 
 
 class FogstarDiagnosticTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("aiobmsble"), "optional aiobmsble is not installed")
+    def test_version_033_matching_api_is_available(self):
+        # Fail early if the optional dependency changes its public API.
+        from aiobmsble.utils import bms_matching
+        self.assertTrue(callable(bms_matching))
+
     def test_selects_only_requested_address_case_insensitively(self):
         fogstar = SimpleNamespace(address="A4:C1:37:59:D1:3D")
         other = SimpleNamespace(address="D7:FD:65:D4:6A:43")
