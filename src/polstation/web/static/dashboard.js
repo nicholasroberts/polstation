@@ -30,14 +30,19 @@ function renderPolarization(data, hardware) {
     : polarization.relative_sensitivity_corrected
       ? `Central circular ROI only · outside masked · software-parallel capture requests · exposure synchronization unverified · spatially unregistered · relative sensitivity normalized (${polarization.calibration_id || 'calibration ID unavailable'}) · dark/flat uncorrected`
       : 'Central circular ROI only · outside masked · software-parallel capture requests · exposure synchronization unverified · spatially unregistered · radiometrically uncalibrated';
-  document.querySelector('#polarization-status').textContent = live ? 'Diagnostic maps updating' : polarization.state === 'stale' ? 'Derived maps are stale' : polarization.error || 'Derived maps unavailable';
+  document.querySelector('#polarization-status').textContent = live ? (data.mode === 'recorded-observations' ? 'From latest completed observation · updates every 10 min' : 'Diagnostic maps updating') : polarization.state === 'stale' ? 'Derived maps are stale' : polarization.error || 'Derived maps unavailable';
   for (const [kind, label] of [['dolp', 'DoLP'], ['aop', 'AoP']]) {
     const image = document.querySelector(`#${kind}-preview`);
     const legend = document.querySelector(`#${kind}-legend`);
     const preview = polarization[`${kind}_preview_png`];
     const scale = polarization[`${kind}_legend_png`];
-    if (preview) image.src = `data:image/png;base64,${preview}`;
-    else image.removeAttribute('src');
+    if (preview) {
+      const key = `${data.observation_id || ''}:${kind}`;
+      if (image.dataset.imageKey !== key || !image.getAttribute('src')) {
+        image.src = `data:image/png;base64,${preview}`;
+        image.dataset.imageKey = key;
+      }
+    } else { image.removeAttribute('src'); delete image.dataset.imageKey; }
     if (scale) legend.src = `data:image/png;base64,${scale}`;
     else legend.removeAttribute('src');
     image.hidden = !preview;
@@ -164,7 +169,7 @@ function render(data) {
     overlay.hidden = camera.state === 'live' || camera.state === 'recorded';
     overlay.textContent = camera.state === 'stale' ? 'Stale frame' : 'No current preview';
   });
-  renderPolarization(data, hardware && !recorded);
+  renderPolarization(data, hardware);
   return recordingActive;
 }
 async function refresh() {
