@@ -54,14 +54,6 @@ sensors:
     interface: i2c
     bus: null
     address: null
-  epever:
-    model: EPEVER Tracer 2210AN
-    interface: usb-rs485-modbus-rtu
-    device: null  # Prefer a stable /dev/serial/by-id/... path.
-    slave_address: null
-    baudrate: null
-    parity: null
-    stopbits: null
 storage:
   data_root: ../data
   state_root: ../state
