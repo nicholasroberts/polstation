@@ -103,8 +103,7 @@ sudoedit /etc/polstation/vimbax.env
 
 Set `provenance.git_commit` to the full SHA printed above, `release_tag` to the
 selected tag, and `calibration_id` when commissioned. Copy only the verified
-camera IDs/angles, BME280 bus/address and stable EPEVER `/dev/serial/by-id/`
-settings from the ignored commissioning configuration. Keep `data_root` and
+camera IDs/angles and BME280 bus/address from the ignored commissioning configuration. The obsolete EPEVER/Modbus settings are no longer used. Keep `data_root` and
 `state_root` under `/var/lib/polstation`. For updates, back up the existing
 configuration and edit it rather than replacing it with a fresh template. Record
 which config backup belongs to the preceding release for rollback.
@@ -229,3 +228,13 @@ camera addressing procedure before applying any network settings. The scaffold
 does not configure Ethernet interfaces or camera addresses. Local service access
 does not require Internet; fetching GitHub releases and dependencies does require
 a separate Internet path or an offline release-transfer procedure.
+
+## Four-device power upgrade and safe cutover (December 2026)
+
+**Do not replace the currently locked scientific recorder just to add power telemetry.** The new code on `polstation_upgrade` changes only the dashboard power API/presentation, the BME280-only sensor preview, and independent BLE/low-voltage services. Review the release diff, test all existing camera/recorder tests and prepare a distinct release before switching `/opt/polstation/current`.
+
+The current commissioning collector units run under `admin` and persist to `/home/admin/polstation-power-test/power`. The locked deployed dashboard commonly reads `/var/lib/polstation/state/power`, because its state directory is determined by `/etc/polstation/config.yaml`. **They must use one reviewed, writable/readable common state root**. Do not change the camera recorder's `storage.data_root` or remove existing raw observations. First test the updated dashboard in a separate checkout/port using a *copy* of the YAML configuration with only `dashboard.port` and `storage.state_root` set for the trial. A later operator-reviewed cutover should install stable, mutually compatible systemd services and data permissions.
+
+The two existing trial collection services have been verified live together. Their BLE keys remain local private files and never belong in configuration YAML or Git. Keep the existing collector processes running until the production units are installed and tested; never operate duplicate Fogstar active BLE connections. The BP collector is read-only, and the legacy EPEVER USB-RS485 runtime code has been removed.
+
+The separate `deploy/systemd/polstation-low-voltage-monitor.service` is provided for staged testing only. Its example command omits `--execute` and is disabled by default. Commission the threshold and worst-case actual shutdown latency before adding `--execute` and enabling it for automatic boot. See [low-voltage shutdown](low-voltage-shutdown.md). To return to the locked application, stop only new power services, revert the active code symlink to the previously recorded release and restore its matching configuration; retain all telemetry and scientific data.
