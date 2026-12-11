@@ -12,7 +12,7 @@ diagnostic publishes BME280 and EPEVER telemetry. Diagnostic previews are never
 scientific observations.
 
 Planned hardware: three Allied Vision Mako G-223B PoE cameras, a BME280 over I2C,
-and an EPEVER Tracer 2210AN over USB-RS485/Modbus RTU. Camera serials, polarizer
+and a Victron SmartSolar 150/100, SmartShunt and Smart BatteryProtect via read-only BLE Instant Readout, plus Fogstar BMS via authenticated BLE. Camera serials, polarizer
 angles, triggering, calibration, and bus parameters require commissioning.
 
 For the commissioned lab system, start here:
@@ -147,32 +147,31 @@ camera auto-exposure is disabled so it cannot corrupt the analyser ratios. Stop 
 `Ctrl+C`. Do not use this path as evidence of synchronized exposure or raw-data
 preservation.
 
-## Diagnostic environment and power telemetry
+## Environment and power telemetry
 
-The BME280 and EPEVER links were verified on the Pi. Install the optional drivers
-in the same environment as the application:
+The BME280 remains an independent read-only I2C environmental sensor. The older
+EPEVER Modbus reader, configuration, dependencies and displayed controller
+cards have been removed from the active application. Historical commissioning
+notes remain in `docs/commissioning/` for provenance.
 
-```sh
-python -m pip install -e '.[sensor-preview]'
-```
+The power integration uses an independent authenticated Fogstar BLE collector and
+one passive Victron collector for the SmartShunt, SmartSolar and BatteryProtect,
+all at 60-second intervals. The dashboard reads append-only historical JSONL
+and the most recent freshness-checked snapshots without opening hardware
+connections. The rolling 24-hour graphs show SmartShunt SOC and signed battery
+power, with gaps for failed readings. BatteryProtect output state, voltages and
+warnings are visible; PV voltage/current are not invented from BLE.
 
-With an ignored local configuration containing the verified I2C and stable
-`/dev/serial/by-id/` settings, run the independent read-only producer:
+The low-voltage shutdown watchdog is an independent, opt-in service that
+requires sustained SmartShunt discharge at <=12.1 V over at least 180 seconds.
+It refuses to act on missing or stale readings, reports state to the dashboard
+and is **dry-run by default**. The supplied systemd unit is **not enabled**.
+Commission and test it before adding `--execute` in a production unit; only
+then may the dedicated root-owned watchdog call `systemctl poweroff`.
+The camera recorder code has not been modified.
 
-```sh
-polstation-sensor-preview --config config/local-preview.yaml --interval 5
-```
-
-When the camera producer and `polstation-dashboard --hardware-preview` are also
-running, the dashboard displays all BME280 measurements plus selected operational
-MPPT telemetry: PV input, battery voltage/net current/SOC, load, temperatures,
-charging and fault states, and generated/consumed energy today. Each sensor has
-its own timestamp, age, and explicit unavailable/stale state. The producer uses
-only Modbus input-register reads and never changes controller settings.
-
-This remains a commissioning diagnostic. The BME280 is not field calibrated;
-MPPT quantities and counters have not been independently validated; and neither
-producer writes observations.
+See [power telemetry dashboard and commissioning](docs/power-telemetry-dashboard.md)
+and [low voltage watchdog](docs/low-voltage-shutdown.md).
 
 ## Timed raw observations
 
@@ -217,4 +216,4 @@ not verify or change its visibility.
 
 ## Power telemetry upgrade (development)
 
-The `polstation_upgrade` branch adds Fogstar and Victron read-only collection, a power API, and the rolling 24-hour SOC and signed-power dashboard. These are not deployed or activated by merging code alone. See [power telemetry and dashboard commissioning](docs/power-telemetry-dashboard.md) for the protected-key setup, pilot commands, tests and unresolved field checks.
+The `polstation_upgrade` branch adds Fogstar and four-source read-only power collection, a power API, and rolling 24-hour SOC and signed-power graphs, plus a separately disabled low-voltage monitor. These are not deployed or activated by merging code alone. See [power telemetry and dashboard commissioning](docs/power-telemetry-dashboard.md) for the protected-key setup, pilot commands, tests and unresolved field checks.
