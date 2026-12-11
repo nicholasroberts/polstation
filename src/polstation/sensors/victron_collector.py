@@ -1,4 +1,4 @@
-"""Read-only Victron Instant Readout collector: SmartShunt and SmartSolar.
+"""Read-only Victron Instant Readout collector: SmartShunt, SmartSolar, BatteryProtect.
 
 No GATT connections or writes. Credentials remain local, mode 0600.
 Records are independent of the web dashboard and the Fogstar BMS.
@@ -15,7 +15,31 @@ import time
 from polstation.storage.manifests import write_json
 
 COMPANY_ID = 0x02E1
-DEVICES = ("smartshunt", "smartsolar")
+DEVICES = ("smartshunt", "smartsolar", "batteryprotect")
+
+BATTERYPROTECT_FIELDS = {
+    "get_model_name": "model_name",
+    "get_input_voltage": "input_voltage",
+    "get_output_voltage": "output_voltage",
+    "get_output_state": "output_state",
+    "get_device_state": "device_state",
+    "get_alarm_reason": "alarm_reason",
+    "get_warning_reason": "warning_reason",
+    "get_off_reason": "off_reason",
+    "get_error_code": "error_code",
+}
+
+
+def decoded_measurements(name, decoded):
+    """Use the BatteryProtect public API; retain existing shunt/solar fields."""
+    if name == "batteryprotect":
+        return {field: serialize(getattr(decoded, method)())
+                for method, field in BATTERYPROTECT_FIELDS.items()}
+    values = vars(decoded).get("_data", {})
+    if not isinstance(values, dict) or not values:
+        raise ValueError("empty decoded data")
+    return serialize(values)
+
 
 
 def now():
@@ -78,11 +102,10 @@ async def collect(addresses, keys, root, interval=60, stale_after=120, cycles=No
     from bleak import BleakScanner
     from victron_ble.devices import detect_device_type
 
-    latest = {}
+    names = tuple(name for name in DEVICES if name in keys)
     errors = {}
     pending = {}
-    counters = {name: 0 for name in DEVICES}
-    for name in DEVICES:
+    for name in names:
         publish(root, name, entry(name, "starting"))
 
     def callback(device, advertisement):
@@ -90,18 +113,15 @@ async def collect(addresses, keys, root, interval=60, stale_after=120, cycles=No
         if name is None:
             return
         raw = advertisement.manufacturer_data.get(COMPANY_ID)
-        if not raw or len(raw) < 8 or raw[:2] != b"\x10\x02":
+        if not raw or len(raw) < 8 or raw[0] != 0x10:
             return
         try:
             parser = detect_device_type(raw)
             if parser is None:
                 raise ValueError("unsupported record")
             decoded = parser(keys[name]).parse(raw)
-            values = vars(decoded).get("_data", {})
-            if not isinstance(values, dict) or not values:
-                raise ValueError("empty decoded data")
-            pending[name] = (serialize(values), now())
-            counters[name] += 1
+            pending[name] = (decoded_measurements(name, decoded), now())
+            errors.pop(name, None)
         except Exception as exc:
             errors[name] = type(exc).__name__
 
@@ -110,11 +130,10 @@ async def collect(addresses, keys, root, interval=60, stale_after=120, cycles=No
         iteration = 0
         while cycles is None or iteration < cycles:
             await asyncio.sleep(interval)
-            for name in DEVICES:
+            for name in names:
                 data = pending.pop(name, None)
                 if data is not None:
                     values, timestamp = data
-                    latest[name] = timestamp
                     publish(root, name, entry(name, "live", values, sampled=timestamp))
                 else:
                     publish(root, name, entry(name, "unavailable",
@@ -126,8 +145,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Passive read-only Victron telemetry collector")
     parser.add_argument("--smartshunt-address", required=True)
     parser.add_argument("--smartsolar-address", required=True)
+    parser.add_argument("--batteryprotect-address", help="BatteryProtect BLE MAC (optional until configured)")
     parser.add_argument("--smartshunt-key-file", type=Path, required=True)
     parser.add_argument("--smartsolar-key-file", type=Path, required=True)
+    parser.add_argument("--batteryprotect-key-file", type=Path, help="Private Instant Readout key file")
     parser.add_argument("--state-root", type=Path, required=True)
     parser.add_argument("--interval", type=int, default=60)
     parser.add_argument("--cycles", type=int, default=None)
@@ -138,12 +159,18 @@ def main(argv=None):
         args.smartshunt_address.upper(): "smartshunt",
         args.smartsolar_address.upper(): "smartsolar",
     }
-    if len(addresses) != 2:
+    if bool(args.batteryprotect_address) != bool(args.batteryprotect_key_file):
+        parser.error("BatteryProtect address and key file must be provided together")
+    if args.batteryprotect_address:
+        addresses[args.batteryprotect_address.upper()] = "batteryprotect"
+    if len(addresses) != (3 if args.batteryprotect_address else 2):
         parser.error("device addresses must be distinct")
     keys = {
         "smartshunt": load_key(args.smartshunt_key_file),
         "smartsolar": load_key(args.smartsolar_key_file),
     }
+    if args.batteryprotect_key_file:
+        keys["batteryprotect"] = load_key(args.batteryprotect_key_file)
     try:
         asyncio.run(collect(addresses, keys, args.state_root, interval=args.interval,
                             cycles=args.cycles))
