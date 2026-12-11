@@ -68,6 +68,8 @@ async function refreshPower() {
     const data=await current.json(), history=await hist.json();
     const s=data.summary || {}, sources=data.sources || {};
     setPower('power-soc',powerValue(s.soc_percent,1,'%'));
+    setPower('power-fogstar-soc',powerValue(s.fogstar_soc_percent,0,'%'));
+    setPower('power-current',powerValue(s.current_a,3,'A'));
     setPower('power-voltage',powerValue(s.voltage_v,2,'V'));
     setPower('power-net',powerValue(s.net_battery_power_w,1,'W'));
     setPower('power-solar',powerValue(s.solar_power_w,1,'W'));
@@ -75,18 +77,23 @@ async function refreshPower() {
     setPower('power-charge-stage',s.charging_state || '—');
     setPower('power-charge-current',powerValue(s.charging_current_a,2,'A'));
     setPower('power-battery-temp',powerValue(s.fogstar_temperature_c,1,'°C'));
+    setPower('power-bp-output',s.batteryprotect_output_state || '—');
+    setPower('power-bp-voltage',`${powerValue(s.batteryprotect_input_voltage_v,2,'V')} / ${powerValue(s.batteryprotect_output_voltage_v,2,'V')}`);
+    setPower('power-bp-alarm',[s.batteryprotect_alarm,s.batteryprotect_warning].filter(x=>x && x!=='NO_ALARM').join(' · ') || (s.batteryprotect_alarm==='NO_ALARM' && s.batteryprotect_warning==='NO_ALARM' ? 'None' : '—'));
+    setPower('power-batteryprotect',`BatteryProtect · ${sourceState(sources.batteryprotect)} · ${s.batteryprotect_device_state || '—'} · ${s.batteryprotect_off_reason || '—'}`);
     setPower('power-fogstar',`Fogstar BMS · ${sourceState(sources.fogstar)} · SOC ${powerValue(s.fogstar_soc_percent,0,'%')}`);
     setPower('power-mppt',`SmartSolar · ${sourceState(sources.smartsolar)} · today ${powerValue(s.yield_today_kwh,2,'kWh')}`);
     setPower('power-last-sample',`SmartShunt · ${sourceState(sources.smartshunt)}`);
     const count=Object.values(sources).filter(x=>x.state==='live').length;
-    setPower('power-health',`${count}/3 sources live · read-only`);
-    selectPower('power-monitor').dataset.state=count===3?'live':'degraded';
+    setPower('power-health',`${count}/4 sources live · read-only`);
+    selectPower('power-monitor').dataset.state=count===4?'live':'degraded';
     const rows=history.series?.smartshunt || [];
     drawPowerGraph('power-soc-graph',rows,'soc');
     drawPowerGraph('power-flow-graph',rows,'power_w',{positive:true});
   } catch(e) {
     setPower('power-health','Power telemetry unavailable');
-    for(const id of ['power-soc','power-voltage','power-net','power-solar','power-runtime','power-charge-stage','power-charge-current','power-battery-temp'])setPower(id,'—');
+    for(const id of ['power-fogstar-soc','power-current','power-bp-output','power-bp-voltage','power-bp-alarm','power-soc','power-voltage','power-net','power-solar','power-runtime','power-charge-stage','power-charge-current','power-battery-temp'])setPower(id,'—');
+    setPower('power-batteryprotect','BatteryProtect · unavailable');
     selectPower('power-monitor').dataset.state='unavailable';
   }
 }
