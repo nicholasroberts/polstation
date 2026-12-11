@@ -7,8 +7,7 @@ UTC-aligned slots, but its exposure policy, synchronization, power-loss behavior
 storage endurance and long-duration recovery still require field validation. A
 separate Pi-tested Vimba X diagnostic captures bounded Mono8 previews
 and can calculate diagnostic DoLP/AoP previews, optionally using an explicitly
-identified provisional relative-sensitivity normalization. A separate read-only sensor
-diagnostic publishes BME280 and EPEVER telemetry. Diagnostic previews are never
+identified provisional relative-sensitivity normalization. A separate read-only sensor diagnostic publishes BME280 measurements; power telemetry is supplied by independent Fogstar and Victron collectors. Diagnostic previews are never
 scientific observations.
 
 Planned hardware: three Allied Vision Mako G-223B PoE cameras, a BME280 over I2C,
