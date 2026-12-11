@@ -5,6 +5,7 @@ from importlib.resources import files
 from urllib.parse import parse_qs, urlsplit
 from polstation.cameras.demo import DemoPreviewSource
 from polstation.cameras.preview import FilePreviewSource
+from polstation.web.recorded import RecordedObservationSource
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from polstation.config import load_config
 from polstation.health.status import read
@@ -64,13 +65,17 @@ def main():
     parser.add_argument("--config", required=True)
     parser.add_argument("--demo", action="store_true", help="Show simulated cameras; no hardware or scientific data writes")
     parser.add_argument("--hardware-preview", action="store_true", help="Read real-camera preview snapshots; never opens cameras")
+    parser.add_argument("--recorded-observations", action="store_true", help="Show only latest completed recorder images; never opens cameras")
     args = parser.parse_args()
-    if args.demo and args.hardware_preview:
-        parser.error("--demo and --hardware-preview are mutually exclusive")
+    if sum((args.demo, args.hardware_preview, args.recorded_observations)) > 1:
+        parser.error("--demo, --hardware-preview and --recorded-observations are mutually exclusive")
     config = load_config(args.config)
-    source = DemoPreviewSource(config["cameras"]) if args.demo else FilePreviewSource(config) if args.hardware_preview else None
+    source = (DemoPreviewSource(config["cameras"]) if args.demo else
+              RecordedObservationSource(config) if args.recorded_observations else
+              FilePreviewSource(config) if args.hardware_preview else None)
     server = ThreadingHTTPServer((config["dashboard"]["host"], config["dashboard"]["port"]), make_handler(config, source))
-    mode = "DEMO" if args.demo else "HARDWARE PREVIEW" if args.hardware_preview else "scaffold"
+    mode = ("DEMO" if args.demo else "RECORDED OBSERVATIONS" if args.recorded_observations
+            else "HARDWARE PREVIEW" if args.hardware_preview else "scaffold")
     print(f"Polstation {mode} dashboard: http://{config['dashboard']['host']}:{server.server_port}", flush=True)
     try:
         server.serve_forever()
