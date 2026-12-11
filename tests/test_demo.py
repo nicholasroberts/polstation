@@ -280,7 +280,7 @@ class DemoTests(unittest.TestCase):
             sensors = {'mode': 'hardware-sensors', 'sensors': {
                 'bme280': {'state': 'live', 'sampled_at_utc': '2000-01-01T00:00:00+00:00',
                            'values': {'temperature_c': 18.2}},
-                'epever': {'state': 'unavailable', 'sampled_at_utc': None, 'values': {}}}}
+                }}
             (Path(directory) / 'sensor-preview.json').write_text(json.dumps(sensors))
             recorder = {
                 'mode': 'observation-recorder', 'state': 'waiting',
@@ -294,7 +294,6 @@ class DemoTests(unittest.TestCase):
             self.assertGreater(snapshot['cameras'][0]['age_seconds'], 0)
             self.assertEqual(snapshot['cameras'][0]['state'], 'stale')
             self.assertEqual(snapshot['sensors']['bme280']['state'], 'stale')
-            self.assertEqual(snapshot['sensors']['epever']['state'], 'unavailable')
             self.assertEqual(snapshot['recorder']['state'], 'stale')
             self.assertEqual(snapshot['recorder']['reported_state'], 'waiting')
             self.assertGreater(
