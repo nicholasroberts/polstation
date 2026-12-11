@@ -70,7 +70,7 @@ def publish(latest_path, history_dir, entry):
     history_dir = Path(history_dir)
     latest_path.parent.mkdir(parents=True, exist_ok=True)
     history_dir.mkdir(parents=True, exist_ok=True)
-    write_json(latest_path, entry, replace=True)
+    write_json(latest_path, entry, replace=True, mode=0o640)
     day = entry["updated_at_utc"][:10]
     history_path = history_dir / f"fogstar-{day}.jsonl"
     payload = json.dumps(entry, sort_keys=True, allow_nan=False) + "\n"
