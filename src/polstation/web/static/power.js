@@ -84,6 +84,9 @@ async function refreshPower() {
     setPower('power-fogstar',`Fogstar BMS · ${sourceState(sources.fogstar)} · SOC ${powerValue(s.fogstar_soc_percent,0,'%')}`);
     setPower('power-mppt',`SmartSolar · ${sourceState(sources.smartsolar)} · today ${powerValue(s.yield_today_kwh,2,'kWh')}`);
     setPower('power-last-sample',`SmartShunt · ${sourceState(sources.smartshunt)}`);
+    const monitor=data.low_voltage_monitor || {};
+    const enabled=monitor.armed===true ? 'ARMED' : monitor.armed===false ? 'DRY RUN' : 'NOT RUNNING';
+    setPower('power-shutdown-status',`Low-voltage monitor · ${enabled} · ${monitor.state || 'unavailable'} · threshold ${powerValue(monitor.shutdown_threshold_v,2,'V')}`);
     const count=Object.values(sources).filter(x=>x.state==='live').length;
     setPower('power-health',`${count}/4 sources live · read-only`);
     selectPower('power-monitor').dataset.state=count===4?'live':'degraded';
@@ -94,6 +97,7 @@ async function refreshPower() {
     setPower('power-health','Power telemetry unavailable');
     for(const id of ['power-fogstar-soc','power-current','power-bp-output','power-bp-voltage','power-bp-alarm','power-soc','power-voltage','power-net','power-solar','power-runtime','power-charge-stage','power-charge-current','power-battery-temp'])setPower(id,'—');
     setPower('power-batteryprotect','BatteryProtect · unavailable');
+    setPower('power-shutdown-status','Low-voltage monitor unavailable');
     selectPower('power-monitor').dataset.state='unavailable';
   }
 }
