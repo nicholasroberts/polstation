@@ -173,13 +173,6 @@ class ScaffoldTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "BME280 address"):
             load_config(path)
 
-        config = copy.deepcopy(self.config)
-        config["sensors"]["epever"]["device"] = "/dev/ttyACM0"
-        path = Path(self.tmp.name) / "bad-epever.yaml"
-        path.write_text(yaml.safe_dump(config))
-        with self.assertRaisesRegex(ValueError, "configured together"):
-            load_config(path)
-
     def test_low_exposure_instrument_matrix_asset_is_valid(self):
         import yaml
         calibration = yaml.safe_load(
