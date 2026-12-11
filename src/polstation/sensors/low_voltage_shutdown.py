@@ -104,6 +104,16 @@ def main(argv=None):
         shunt = read_voltage(shunt_path, now)
         fogstar = read_voltage(fogstar_path, now)
         result = decision.evaluate(shunt, fogstar, now)
+        status = {
+            "schema_version": 1, "updated_at_utc": now.isoformat(),
+            "state": result, "armed": args.execute,
+            "shutdown_threshold_v": args.threshold,
+            "confirmation_seconds": args.confirmation_seconds,
+            "consecutive_low_samples": decision.count,
+            "smartshunt_voltage_v": shunt["voltage"] if shunt else None,
+            "fogstar_voltage_v": fogstar["voltage"] if fogstar else None,
+        }
+        write_json(root / "low-voltage-monitor-latest.json", status, replace=True)
         LOG.info("low-voltage monitor %s shunt=%s fogstar=%s execute=%s",
                  result, shunt["voltage"] if shunt else None,
                  fogstar["voltage"] if fogstar else None, args.execute)
