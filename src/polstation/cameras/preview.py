@@ -318,12 +318,12 @@ class FilePreviewSource:
                 ) if sampled else None
                 if sensor.get("state") == "live" and sensor["age_seconds"] > self.stale_after_seconds:
                     sensor["state"] = "stale"
-            return value["sensors"]
+            return {"bme280": value["sensors"].get("bme280", {"state": "unavailable", "values": {}})}
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             return {
                 name: {"state": "unavailable", "sampled_at_utc": None,
                        "age_seconds": None, "values": {}, "error": str(error)}
-                for name in ("bme280", "epever")
+                for name in ("bme280",)
             }
 
     def _recorder_snapshot(self, now):
