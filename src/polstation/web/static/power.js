@@ -32,7 +32,7 @@ function drawPowerGraph(id, rows, key, {positive=false}={}) {
   for(const [i,label] of ['−24h','−18h','−12h','−6h','Now'].entries())
     elem('text',{x:left+i*(right-left)/4,y:127,'text-anchor':i===0?'start':i===4?'end':'middle',fill:'#a2b3ba','font-size':10},label);
   if (positive && lo<0 && hi>0) elem('line',{x1:left,x2:right,y1:Y(0),y2:Y(0),stroke:'#a2b3ba','stroke-width':1});
-  elem('text',{x:2,y:15,fill:'#a2b3ba','font-size':10},key==='soc'?'%':'W');
+  elem('text',{x:2,y:15,fill:'#a2b3ba','font-size':10},key==='soc'?'%':key==='voltage'?'V':'W');
   // Break gaps on missing periods, including explicit failure records and intervals >150s.
   let segment=[];
   function flush(){
@@ -93,6 +93,8 @@ async function refreshPower() {
     const rows=history.series?.smartshunt || [];
     drawPowerGraph('power-soc-graph',rows,'soc');
     drawPowerGraph('power-flow-graph',rows,'power_w',{positive:true});
+    drawPowerGraph('power-voltage-graph',rows,'voltage');
+    drawPowerGraph('power-solar-graph',history.series?.smartsolar || [],'solar_power_w',{positive:true});
   } catch(e) {
     setPower('power-health','Power telemetry unavailable');
     for(const id of ['power-fogstar-soc','power-current','power-bp-output','power-bp-voltage','power-bp-alarm','power-soc','power-voltage','power-net','power-solar','power-runtime','power-charge-stage','power-charge-current','power-battery-temp'])setPower(id,'—');
