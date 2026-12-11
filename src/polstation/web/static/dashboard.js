@@ -9,13 +9,13 @@ let activeController;
 function markUnavailable(message) {
   error.hidden = false;
   error.textContent = message;
-  document.querySelector('#connection').textContent = 'Preview connection unavailable';
+  document.querySelector('#connection').textContent = 'Dashboard image connection unavailable';
   cards.forEach(card => {
     card.dataset.state = 'unavailable';
     card.querySelector('.badge').textContent = 'Unavailable';
     card.querySelector('.age').textContent = 'Unknown';
     card.querySelector('.overlay').hidden = false;
-    card.querySelector('.overlay').textContent = card.querySelector('img').getAttribute('src') ? 'Preview unavailable · last image retained' : 'Preview unavailable · no image received';
+    card.querySelector('.overlay').textContent = card.querySelector('img').getAttribute('src') ? 'Connection unavailable · last image retained' : 'Connection unavailable · no image received';
   });
 }
 function renderPolarization(data, hardware) {
@@ -111,15 +111,20 @@ function renderSensors(data, hardware) {
 
 }
 function render(data) {
-  const hardware = data.mode === 'hardware-preview';
+  const recorded = data.mode === 'recorded-observations';
+  const hardware = recorded || data.mode === 'hardware-preview';
   const recordingActive = renderRecorder(data);
   document.querySelector('#scenario-control').hidden = hardware;
-  document.querySelector('#banner-title').textContent = recordingActive ? 'TIMED RAW RECORDING ACTIVE' : hardware ? 'HARDWARE PREVIEW — not recording' : 'DEMO — no cameras connected';
-  document.querySelector('#banner-detail').textContent = recordingActive ? 'Immutable Mono12 observation bundles are being scheduled independently. Software-parallel exposure synchronization is unverified.' : hardware ? 'Real camera frames. Software-parallel requests, synchronization unverified, and not saved as observations.' : 'All images and camera values are simulated. No scientific data is recorded.';
-  document.querySelector('#source-label').textContent = recordingActive ? 'Recorder owns cameras' : hardware ? 'Vimba X · real cameras' : 'Simulation';
+  if (recorded) {
+    document.querySelector('.toolbar h2').textContent = 'Latest recorded camera images';
+    document.querySelector('.header-note').textContent = 'SKY POLARIZATION INSTRUMENT · RECORDER';
+  }
+  document.querySelector('#banner-title').textContent = recorded && recordingActive ? 'TIMED RAW RECORDING ACTIVE · RECORDED IMAGES' : recordingActive ? 'TIMED RAW RECORDING ACTIVE' : hardware ? 'HARDWARE PREVIEW — not recording' : 'DEMO — no cameras connected';
+  document.querySelector('#banner-detail').textContent = recorded ? 'Latest completed 10-minute Mono12 acquisition, displayed read-only. Raw scientific files remain unchanged.' : recordingActive ? 'Immutable Mono12 observation bundles are being scheduled independently. Software-parallel exposure synchronization is unverified.' : hardware ? 'Real camera frames. Software-parallel requests, synchronization unverified, and not saved as observations.' : 'All images and camera values are simulated. No scientific data is recorded.';
+  document.querySelector('#source-label').textContent = recorded ? 'Latest recorded observation' : recordingActive ? 'Recorder owns cameras' : hardware ? 'Vimba X · real cameras' : 'Simulation';
   const channelCount = Number.isInteger(data.configured_camera_count) ? data.configured_camera_count : data.cameras.length;
   document.querySelector('#channel-count').textContent = String(channelCount).padStart(2, '0');
-  document.querySelector('#footer-status').textContent = hardware ? 'Allied Vision Mako G-223B × 3 · live diagnostic' : 'Allied Vision Mako G-223B × 3 · simulated';
+  document.querySelector('#footer-status').textContent = recorded ? 'Allied Vision Mako G-223B × 3 · recorded Mono12 thumbnails' : hardware ? 'Allied Vision Mako G-223B × 3 · live diagnostic' : 'Allied Vision Mako G-223B × 3 · simulated';
   renderSensors(data, hardware);
   const currentIds = new Set(data.cameras.map(camera => camera.id));
   cards.forEach((card, id) => { if (!currentIds.has(id)) { card.remove(); cards.delete(id); } });
@@ -133,7 +138,7 @@ function render(data) {
     card.dataset.state = camera.state;
     card.querySelector('.channel').textContent = `CHANNEL ${String(index + 1).padStart(2, '0')}`;
     card.querySelector('h3').textContent = camera.id.replaceAll('_', ' ');
-    card.querySelector('.badge').textContent = camera.state === 'live' ? `● Live${camera.simulated ? ' · demo' : ''}` : camera.state === 'stale' ? `Stale${camera.simulated ? ' · demo' : ''}` : 'Disconnected';
+    card.querySelector('.badge').textContent = recorded && camera.state === 'recorded' ? '● Recorded' : camera.state === 'live' ? `● Live${camera.simulated ? ' · demo' : ''}` : camera.state === 'stale' ? `Stale${camera.simulated ? ' · demo' : ''}` : 'Disconnected';
     card.querySelector('.model').textContent = `${camera.model}${camera.simulated ? ' · simulated source' : ` · ${camera.pixel_format || 'format unknown'}`}`;
     card.querySelector('.exposure').textContent = Number.isFinite(camera.exposure_us) ? `${(camera.exposure_us / 1000).toFixed(1)} ms` : '—';
     card.querySelector('.gain').textContent = Number.isFinite(camera.gain_db) ? `${camera.gain_db.toFixed(1)} dB` : '—';
@@ -145,15 +150,21 @@ function render(data) {
     // Preview payloads are displayed as images, never injected into the document DOM.
     const preview = camera.preview_svg || camera.preview_png;
     if (camera.preview_svg) img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(camera.preview_svg)}`;
-    else if (camera.preview_png) img.src = `data:image/png;base64,${camera.preview_png}`;
+    else if (camera.preview_png) {
+      const imageKey = `${data.observation_id || ''}:${camera.id}`;
+      if (img.dataset.imageKey !== imageKey) {
+        img.src = `data:image/png;base64,${camera.preview_png}`;
+        img.dataset.imageKey = imageKey;
+      }
+    }
     else img.removeAttribute('src');
     img.hidden = !preview;
     img.style.display = preview ? 'block' : 'none';
     const overlay = card.querySelector('.overlay');
-    overlay.hidden = camera.state === 'live';
+    overlay.hidden = camera.state === 'live' || camera.state === 'recorded';
     overlay.textContent = camera.state === 'stale' ? 'Stale frame' : 'No current preview';
   });
-  renderPolarization(data, hardware);
+  renderPolarization(data, hardware && !recorded);
   return recordingActive;
 }
 async function refresh() {
@@ -167,22 +178,22 @@ async function refresh() {
     if (!response.ok) throw new Error('Preview request failed');
     const data = await response.json();
     if (ticket !== sequence) return;
-    if (!['demo', 'hardware-preview'].includes(data.mode) || !Array.isArray(data.cameras)) throw new Error('Invalid preview response');
+    if (!['demo', 'hardware-preview', 'recorded-observations'].includes(data.mode) || !Array.isArray(data.cameras)) throw new Error('Invalid preview response');
     const recordingActive = render(data);
     if (data.error && !recordingActive) throw new Error(data.error);
     lastSuccess = Date.now();
     error.hidden = true;
-    document.querySelector('#connection').textContent = recordingActive ? 'Timed recorder owns the cameras · diagnostic previews may be unavailable' : data.mode === 'hardware-preview' ? `${data.cameras.length} real camera previews · software-parallel · synchronization unverified` : scenario.value === 'live' ? 'Three simulated feeds · refreshing every second' : 'Fault demonstration · camera 2 frozen, camera 3 disconnected';
+    document.querySelector('#connection').textContent = data.mode === 'recorded-observations' ? `Latest completed observation · ${data.observation_id || 'awaiting first capture'} · updates automatically` : recordingActive ? 'Timed recorder owns the cameras · diagnostic previews may be unavailable' : data.mode === 'hardware-preview' ? `${data.cameras.length} real camera previews · software-parallel · synchronization unverified` : scenario.value === 'live' ? 'Three simulated feeds · refreshing every second' : 'Fault demonstration · camera 2 frozen, camera 3 disconnected';
   } catch (_) {
     if (ticket === sequence) markUnavailable('Cannot reach the preview source. Displayed frames are no longer live. Reconnecting automatically…');
   } finally {
     clearTimeout(timeout);
-    if (ticket === sequence) setTimeout(refresh, 1000);
+    if (ticket === sequence) setTimeout(refresh, 10000);
   }
 }
 scenario.addEventListener('change', () => { if (activeController) activeController.abort(); });
 setInterval(() => {
   document.querySelector('#clock').textContent = new Date().toLocaleTimeString();
-  if (lastSuccess && Date.now() - lastSuccess > 5000) markUnavailable('Preview updates have stopped. Displayed frames are no longer live.');
+  if (lastSuccess && Date.now() - lastSuccess > 30000) markUnavailable('Preview updates have stopped. Displayed frames are no longer live.');
 }, 1000);
 refresh();
