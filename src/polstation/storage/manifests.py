@@ -10,11 +10,13 @@ def config_digest(config):
     return hashlib.sha256(json.dumps(config, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def write_json(path, value, *, replace=False):
+def write_json(path, value, *, replace=False, mode=None):
     path = Path(path)
     payload = json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n"
     fd, temporary = tempfile.mkstemp(prefix=".pending-", dir=path.parent)
     try:
+        if mode is not None:
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "w") as stream:
             stream.write(payload)
             stream.flush()
