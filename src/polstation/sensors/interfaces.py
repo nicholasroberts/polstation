@@ -1,4 +1,4 @@
-"""Future BME280 and EPEVER adapters must timestamp their own samples."""
+"""BME280 environmental adapters must timestamp their own samples."""
 from typing import Protocol
 from polstation.models import SensorSample
 
