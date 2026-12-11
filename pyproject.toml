@@ -27,6 +27,7 @@ polstation-observation-recorder = "polstation.acquisition.recording:main"
 polstation-fogstar-diagnostic = "polstation.sensors.fogstar_diagnostic:main"
 polstation-fogstar-collector = "polstation.sensors.fogstar_collector:main"
 polstation-victron-collector = "polstation.sensors.victron_collector:main"
+polstation-low-voltage-monitor = "polstation.sensors.low_voltage_shutdown:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
