@@ -82,7 +82,7 @@ def publish(root, name, data):
     root = Path(root)
     folder = root / "power" / "victron"
     folder.mkdir(parents=True, exist_ok=True)
-    write_json(folder / f"{name}-latest.json", data, replace=True)
+    write_json(folder / f"{name}-latest.json", data, replace=True, mode=0o640)
     history = folder / "history"
     history.mkdir(parents=True, exist_ok=True)
     path = history / f"{name}-{data['updated_at_utc'][:10]}.jsonl"
