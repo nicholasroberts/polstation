@@ -1,6 +1,6 @@
 # Polstation power telemetry and 24-hour dashboard — trial integration
 
-Status: **development implementation on `polstation_upgrade`, not deployed and not yet tested on the Pi**. Read-only. No shutdown, BMS programming, BatteryProtect changes or alteration of scientific image acquisition. BatteryProtect Instant Readout is now supported optionally by the existing Victron collector; live Pi integration is still pending.
+Status: **development implementation on `polstation_upgrade`; latest dashboard and watchdog changes require Pi regression tests and deployment review**. BatteryProtect Instant Readout has been verified live on the Pi alongside SmartShunt and SmartSolar, with Fogstar running separately. Shutdown remains disabled/dry-run only. The scientific camera recorder remains untouched.
 
 ## Sources and authority
 
@@ -22,11 +22,12 @@ state_root/power/victron/smartshunt-latest.json
 state_root/power/victron/smartsolar-latest.json
 state_root/power/victron/batteryprotect-latest.json  # if configured
 state_root/power/victron/history/{smartshunt,smartsolar,batteryprotect}-YYYY-MM-DD.jsonl
+state_root/power/low-voltage-monitor-latest.json  # only if watchdog running
 ```
 
-History is append-only by UTC day with all decoded measurement fields, timestamps, state, errors and source. The API `/api/power` reports current live values and source age, and `/api/power/history` returns a bounded rolling 24-hour trace, maximum 1,440 points per source. A 150-second age limit prevents a stopped collector from remaining 'live'. In a failed interval the latest record has empty measurements; the graph draws a gap. No telemetry is injected into immutable camera observation bundles or the older EPEVER records.
+History is append-only by UTC day with all decoded measurement fields, timestamps, state, errors and source. The API `/api/power` reports current live values and source age, and `/api/power/history` returns a bounded rolling 24-hour trace, maximum 1,440 points per source. A 150-second age limit prevents a stopped collector from remaining 'live'. Four sources are expected: Fogstar, SmartShunt, SmartSolar and BatteryProtect. In a failed interval the latest record has empty measurements; the graph draws a gap. No telemetry is injected into immutable camera observation bundles or the older EPEVER records.
 
-At one record/minute, a year is ~525,600 records per device. **Storage use, durability and long-term retention must be measured before field deployment**. The collector currently fsyncs each minute and does not prune history; add validated retention or archive policy before the 12-month deployment. The browser reads bounded current status; for the history query it only scans current/previous UTC dates.
+At one record/minute, a year is ~525,600 records per device. **Storage use, durability and long-term retention must be measured before field deployment**. The collector currently fsyncs each minute and does not prune history; add validated retention or archive policy before the 12-month deployment. The browser reads bounded current status; for the history query it only scans the two UTC dates within a rolling 24-hour window.
 
 ## Install and bounded pilot on the separate Pi checkout
 
@@ -87,7 +88,7 @@ Run a test dashboard only after checking the configuration `state_root` and ensu
 
 ## Dashboard behaviour
 
-The dashboard includes six compact battery/solar metrics and two 24 h SVG graphs: SmartShunt SOC and signed battery power. Each is updated every 30 seconds from the read-only API. Time-axis ticks display the past 24 h. Gaps represent missing or failed intervals; sample freshness and source states remain visible. Future extensions may show charging-state bands, PV yield, voltage and 7/30-day views.
+The dashboard includes SmartShunt and Fogstar SOC, battery voltage/current/signed power, SmartSolar status, and BatteryProtect output state, input/output voltages, operating state and alarms. Four rolling 24 h SVG graphs show SmartShunt SOC, signed battery power, voltage and solar power. Each is updated every 30 seconds from the read-only API. Time-axis ticks display the past 24 h. Gaps represent missing or failed intervals; sample freshness and source states remain visible. Future extensions may show charging-state bands, PV yield, voltage and 7/30-day views.
 
 ## Acceptance still required
 
@@ -102,6 +103,12 @@ The dashboard includes six compact battery/solar metrics and two 24 h SVG graphs
 
 The existing `polstation-victron-collector` accepts optional `--batteryprotect-address` and `--batteryprotect-key-file` together. Without these flags, its SmartShunt/SmartSolar operation remains unchanged. The BatteryProtect's real packet starts `10 00`, whereas older devices may start `10 02`; do not restrict the manufacturer-data header to `10 02`. All three use the same passive BLE scanner and 60-second cadence. Missing BatteryProtect packets are recorded as `unavailable`, without substituting last-known values.
 
-The **running** `polstation-victron-trial.service` created during commissioning still has the old two-device ExecStart until its unit configuration is explicitly updated. Pulling the Git branch alone will not enable BatteryProtect recording. Verify a bounded `--cycles 3` test and inspect the new JSON before restarting the persistent service. Never enter encryption keys on the command line or commit them.
+During 11 December commissioning, `polstation-victron-trial.service` was updated with a systemd drop-in to include BatteryProtect; all three Victron sources produced live measurements. Pulling newer Git changes does not reconfigure or restart the running unit. The new dashboard must read the same `state_root` as the collectors. Never enter encryption keys on the command line or commit them.
 
-Graceful low-voltage shutdown is a separate future deployment feature and is **not** implemented by this collector.
+A separate low-voltage shutdown watchdog is implemented in `polstation.sensors.low_voltage_shutdown` and explicitly **not active** in the Victron collector or camera recorder. The systemd example is disabled and dry-run, with no `--execute`; see [low-voltage shutdown](low-voltage-shutdown.md).
+
+## Superseded controller code
+
+Legacy EPEVER/USB-RS485/Modbus active code, configuration requirements, dependency, UI cards and tests have been removed from the application. BME280 I2C sampling remains. Old dated EPEVER commissioning documents are deliberately retained as historical records; they are not operational instructions for the Victron installation. The locked timed camera recorder is not modified by the power upgrade.
+
+**Deploy integration boundary:** trial power logs currently reside in `/home/admin/polstation-power-test/power`, whereas the main deployed dashboard may use `/var/lib/polstation/state/power`. The API cannot show live values until collectors and dashboard use the same reviewed state root. Do not modify the running camera acquisition system just to fix this path mismatch. Validate the new UI in an isolated dashboard using a deliberate config before switching the main dashboard code.
