@@ -2,6 +2,7 @@
 
 Never imports or opens the camera SDK; raw captures remain immutable.
 """
+import base64
 from datetime import datetime, timezone
 import json
 from pathlib import Path
