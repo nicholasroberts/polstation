@@ -43,6 +43,28 @@ class PowerReadTests(unittest.TestCase):
         self.assertEqual(result["summary"]["solar_power_w"], 150)
         self.assertEqual(result["summary"]["charging_state"], "BULK")
 
+    def test_batteryprotect_live_and_history(self):
+        values = {"input_voltage": 13.25, "output_voltage": 13.25,
+                  "output_state": "ON", "device_state": "ACTIVE",
+                  "alarm_reason": "NO_ALARM", "warning_reason": "NO_ALARM"}
+        self.put("victron/batteryprotect-latest.json", self.record(values))
+        item = snapshot(self.root, self.now)
+        self.assertEqual(item["sources"]["batteryprotect"]["state"], "live")
+        self.assertEqual(item["summary"]["batteryprotect_output_state"], "ON")
+        self.assertEqual(item["summary"]["batteryprotect_alarm"], "NO_ALARM")
+        folder = self.root / "power/victron/history"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"batteryprotect-{self.now.date()}.jsonl").write_text(
+            json.dumps(self.record(values)) + "\\n")
+        rows = history(self.root, self.now)["series"]["batteryprotect"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["output_state"], "ON")
+
+    def test_missing_batteryprotect_never_fakes_output_state(self):
+        item = snapshot(self.root, self.now)
+        self.assertEqual(item["sources"]["batteryprotect"]["state"], "unavailable")
+        self.assertIsNone(item["summary"]["batteryprotect_output_state"])
+
     def test_old_live_file_is_stale_without_leaking_readings(self):
         self.put("victron/smartshunt-latest.json",
                  self.record({"soc": 90}, self.now - timedelta(minutes=10)))
