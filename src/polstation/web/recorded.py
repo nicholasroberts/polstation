@@ -11,7 +11,7 @@ from polstation.cameras.preview import FilePreviewSource, _polarization_snapshot
 from polstation.polarization.preview import encode_png
 
 
-def _thumbnail(path, width, height, *, max_width=640, max_height=400):
+def _thumbnail(path, width, height, *, max_width=640, max_height=400, return_pixels=False):
     """Decode documented little-endian Mono12-in-16-bit pixels, for display only."""
     if not (1 <= width <= 10000 and 1 <= height <= 10000):
         raise ValueError("invalid recorded image dimensions")
@@ -34,7 +34,7 @@ def _thumbnail(path, width, height, *, max_width=640, max_height=400):
                 dn = row[offset] | (row[offset + 1] << 8)
                 pixels[out_y * out_width + out_x] = min(255, dn >> 4)
     png = base64.b64encode(encode_png(bytes(pixels), out_width, out_height)).decode("ascii")
-    return png, out_width, out_height, bytes(pixels)
+    return (png, out_width, out_height, bytes(pixels)) if return_pixels else png
 
 
 class RecordedObservationSource(FilePreviewSource):
@@ -85,7 +85,7 @@ class RecordedObservationSource(FilePreviewSource):
             if not raw_path.is_relative_to(observation_dir):
                 raise ValueError("raw file path escapes observation")
             captured = frame.get("capture_completed_at_utc") or manifest["completed_at_utc"]
-            png, sample_width, sample_height, pixels = _thumbnail(raw_path, int(frame["width"]), int(frame["height"]))
+            png, sample_width, sample_height, pixels = _thumbnail(raw_path, int(frame["width"]), int(frame["height"]), return_pixels=True)
             sampled[camera_id] = (sample_width, sample_height, pixels)
             results.append({
                 "id": camera_id,
