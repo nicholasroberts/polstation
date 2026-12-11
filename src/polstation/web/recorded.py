@@ -2,13 +2,12 @@
 
 Never imports or opens the camera SDK; raw captures remain immutable.
 """
-import base64
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 from threading import Lock
 
-from polstation.cameras.preview import FilePreviewSource
+from polstation.cameras.preview import FilePreviewSource, _polarization_snapshot
 from polstation.polarization.preview import encode_png
 
 
@@ -34,7 +33,8 @@ def _thumbnail(path, width, height, *, max_width=640, max_height=400):
                 offset = 2 * x
                 dn = row[offset] | (row[offset + 1] << 8)
                 pixels[out_y * out_width + out_x] = min(255, dn >> 4)
-    return base64.b64encode(encode_png(bytes(pixels), out_width, out_height)).decode("ascii")
+    png = base64.b64encode(encode_png(bytes(pixels), out_width, out_height)).decode("ascii")
+    return png, out_width, out_height, bytes(pixels)
 
 
 class RecordedObservationSource(FilePreviewSource):
@@ -46,9 +46,11 @@ class RecordedObservationSource(FilePreviewSource):
         super().__init__(config)
         self.data_root = Path(config["storage"]["data_root"]).resolve()
         self.cameras = list(config["cameras"])
+        self.config = config
         self._lock = Lock()
         self._cached_id = None
         self._cached_cameras = None
+        self._cached_polarization = None
 
     def _recorded_cameras(self, recorder):
         relative = recorder.get("last_observation_relative_path")
@@ -71,6 +73,8 @@ class RecordedObservationSource(FilePreviewSource):
         if len(by_id) != len(frames):
             raise ValueError("duplicate recorded camera IDs")
         results = []
+        sampled = {}
+        exposure_us = manifest['capture'].get('exposure_requested_us')
         for camera in self.cameras:
             camera_id = camera["id"]
             frame = by_id[camera_id]
@@ -81,6 +85,8 @@ class RecordedObservationSource(FilePreviewSource):
             if not raw_path.is_relative_to(observation_dir):
                 raise ValueError("raw file path escapes observation")
             captured = frame.get("capture_completed_at_utc") or manifest["completed_at_utc"]
+            png, sample_width, sample_height, pixels = _thumbnail(raw_path, int(frame["width"]), int(frame["height"]))
+            sampled[camera_id] = (sample_width, sample_height, pixels)
             results.append({
                 "id": camera_id,
                 "model": frame.get("model", "Mako"),
@@ -92,9 +98,10 @@ class RecordedObservationSource(FilePreviewSource):
                 "age_seconds": None,
                 "frame_number": frame.get("frame_id"),
                 "captured_at_utc": captured,
-                "preview_png": _thumbnail(raw_path, int(frame["width"]), int(frame["height"])),
+                "preview_png": png,
             })
-        return results, None
+        polarization = _polarization_snapshot(self.config, sampled, exposure_us)
+        return results, polarization, None
 
     def snapshot(self, scenario="live"):
         if scenario != "live":
@@ -105,12 +112,13 @@ class RecordedObservationSource(FilePreviewSource):
         with self._lock:
             if observation_id != self._cached_id or self._cached_cameras is None:
                 try:
-                    cameras, error = self._recorded_cameras(recorder)
+                    cameras, polarization, error = self._recorded_cameras(recorder)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
-                    cameras, error = [], f"Recorded images unavailable: {exc}"
+                    cameras, polarization, error = [], None, f"Recorded images unavailable: {exc}"
                 # Retry failed reads on the next poll; keep last successful images.
                 if error is None:
                     self._cached_id, self._cached_cameras = observation_id, cameras
+                    self._cached_polarization = polarization
                 else:
                     return {
                         "schema_version": 1, "mode": self.mode,
@@ -118,6 +126,7 @@ class RecordedObservationSource(FilePreviewSource):
                         "configured_camera_count": len(self.cameras),
                         "recorder": recorder, "sensors": self._sensor_snapshot(now),
                         "error": error,
+                        "polarization": self._cached_polarization or {"state": "unavailable", "error": error},
                     }
             cameras = [dict(camera) for camera in self._cached_cameras]
         for camera in cameras:
@@ -130,4 +139,5 @@ class RecordedObservationSource(FilePreviewSource):
             "cameras": cameras, "configured_camera_count": len(self.cameras),
             "recorder": recorder, "sensors": self._sensor_snapshot(now),
             "observation_id": self._cached_id, "error": None,
+            "polarization": self._cached_polarization or {"state": "unavailable"},
         }
