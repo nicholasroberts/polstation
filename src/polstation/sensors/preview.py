@@ -1,4 +1,4 @@
-"""Bounded, read-only BME280 and EPEVER latest-value publisher."""
+"""Bounded, read-only BME280 environmental latest-value publisher."""
 
 import argparse
 from datetime import datetime, timezone
@@ -18,19 +18,6 @@ logger = logging.getLogger(__name__)
 
 def _utc_now():
     return datetime.now(timezone.utc).isoformat()
-
-
-def _u32(low, high):
-    return (high << 16) | low
-
-
-def _s16(value):
-    return value - 0x10000 if value & 0x8000 else value
-
-
-def _s32(low, high):
-    value = _u32(low, high)
-    return value - 0x100000000 if value & 0x80000000 else value
 
 
 def sample_bme280(settings):
@@ -55,80 +42,8 @@ def sample_bme280(settings):
         bus.close()
 
 
-def _decode_epever(realtime, load_temp, soc_remote, status, statistics, battery_live):
-    charging_stages = {0: "not charging", 1: "float", 2: "boost", 3: "equalization"}
-    input_states = {0: "normal", 1: "no PV input", 2: "PV over-voltage", 3: "PV input error"}
-    battery_states = {0: "normal", 1: "over-voltage", 2: "under-voltage",
-                      3: "low-voltage disconnect", 4: "fault"}
-    battery_status, charging_status, load_status = status
-    return {
-        "pv_voltage_v": realtime[0] / 100,
-        "pv_current_a": realtime[1] / 100,
-        "pv_power_w": _u32(realtime[2], realtime[3]) / 100,
-        "battery_charge_voltage_v": realtime[4] / 100,
-        "battery_charge_current_a": realtime[5] / 100,
-        "battery_charge_power_w": _u32(realtime[6], realtime[7]) / 100,
-        "load_voltage_v": load_temp[0] / 100,
-        "load_current_a": load_temp[1] / 100,
-        "load_power_w": _u32(load_temp[2], load_temp[3]) / 100,
-        "battery_temperature_c": _s16(load_temp[4]) / 100,
-        "controller_temperature_c": _s16(load_temp[5]) / 100,
-        "battery_soc_percent": soc_remote[0],
-        # Zero is retained as the controller's raw result, but is not displayed
-        # as a valid remote-probe temperature by the dashboard.
-        "remote_battery_temperature_c": _s16(soc_remote[1]) / 100,
-        "battery_voltage_v": battery_live[0] / 100,
-        "battery_net_current_a": _s32(battery_live[1], battery_live[2]) / 100,
-        "battery_voltage_state": battery_states.get(battery_status & 0x0F, "unknown"),
-        "charging_stage": charging_stages.get((charging_status >> 2) & 0x03, "unknown"),
-        "pv_input_state": input_states.get((charging_status >> 14) & 0x03, "unknown"),
-        "controller_running": bool(charging_status & 0x01),
-        "controller_fault": bool(charging_status & 0x02),
-        "load_running": bool(load_status & 0x01),
-        "battery_status_raw": battery_status,
-        "charging_status_raw": charging_status,
-        "load_status_raw": load_status,
-        "consumed_today_kwh": _u32(statistics[4], statistics[5]) / 100,
-        "consumed_total_kwh": _u32(statistics[10], statistics[11]) / 100,
-        "generated_today_kwh": _u32(statistics[12], statistics[13]) / 100,
-        "generated_total_kwh": _u32(statistics[18], statistics[19]) / 100,
-    }
-
-
-def sample_epever(settings):
-    """Read documented EPEVER input registers; never write settings or coils."""
-    import minimalmodbus
-
-    required = ("device", "slave_address", "baudrate", "parity", "stopbits")
-    if any(settings.get(name) is None for name in required):
-        raise ValueError("EPEVER serial settings are not configured")
-    meter = minimalmodbus.Instrument(settings["device"], settings["slave_address"])
-    meter.mode = minimalmodbus.MODE_RTU
-    meter.serial.baudrate = settings["baudrate"]
-    meter.serial.bytesize = 8
-    meter.serial.parity = settings["parity"]
-    meter.serial.stopbits = settings["stopbits"]
-    meter.serial.timeout = 1.0
-    meter.clear_buffers_before_each_transaction = True
-
-    def read(address, count):
-        return meter.read_registers(address, count, functioncode=4)
-
-    try:
-        return _decode_epever(
-            read(0x3100, 8),
-            read(0x310C, 6),
-            read(0x311A, 2),
-            read(0x3200, 3),
-            read(0x3300, 20),
-            read(0x331A, 3),
-        )
-    finally:
-        meter.serial.close()
-
-
 def sensor_snapshot(config, samplers=None):
-    samplers = samplers or {"bme280": sample_bme280, "epever": sample_epever}
+    samplers = samplers if samplers is not None else {"bme280": sample_bme280}
     sensors = {}
     for name, sampler in samplers.items():
         started = time.monotonic()
