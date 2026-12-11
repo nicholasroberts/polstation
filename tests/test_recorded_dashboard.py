@@ -22,7 +22,7 @@ def test_recorded_source_reads_last_complete_observation(tmp_path):
     folder = data_root / "2026/12/11/obs-test"
     (folder / "raw").mkdir(parents=True)
     state_root.mkdir()
-    cameras = [{"id": f"CAM{i}"} for i in range(3)]
+    cameras = [{"id": f"CAM{i}", "polarizer_angle_deg": angle, "preview_relative_gain": 1.0} for i, angle in enumerate((0, 45, 90))]
     frames = []
     for index, camera in enumerate(cameras, 1):
         name = f"raw/camera-{index:02d}.attempt-001.mono12.raw"
@@ -47,7 +47,9 @@ def test_recorded_source_reads_last_complete_observation(tmp_path):
         "updated_at_utc": "2026-12-11T15:31:30+00:00",
     }))
     config = {"storage": {"data_root": str(data_root), "state_root": str(state_root)},
-              "cameras": cameras, "dashboard": {"stale_after_seconds": 180}}
+              "cameras": cameras, "dashboard": {"stale_after_seconds": 180},
+              "provenance": {"calibration_id": "test-calibration"},
+              "polarization_preview": {"instrument_matrix": None}}
     source = RecordedObservationSource(config)
     first = source.snapshot()
     assert first["mode"] == "recorded-observations"
@@ -55,4 +57,7 @@ def test_recorded_source_reads_last_complete_observation(tmp_path):
     assert len(first["cameras"]) == 3
     assert all(c["preview_png"] and c["state"] == "recorded"
                for c in first["cameras"])
+    assert first["polarization"]["state"] == "live"
+    assert first["polarization"]["dolp_preview_png"]
+    assert first["polarization"]["aop_preview_png"]
     assert source.snapshot()["cameras"][0]["preview_png"] == first["cameras"][0]["preview_png"]
