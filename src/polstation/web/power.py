@@ -54,9 +54,17 @@ def snapshot(root, now=None):
     voltage = number(shunt.get("voltage"))
     current = number(shunt.get("current"))
     runtime = number(shunt.get("remaining_mins"))
+    try:
+        watchdog = json.loads((Path(root) / "power/low-voltage-monitor-latest.json").read_text())
+        age = (now - parse_time(watchdog.get("updated_at_utc"))).total_seconds()
+        if not -10 <= age <= 150:
+            watchdog = {"state": "stale", "armed": None}
+    except (OSError, ValueError, TypeError, AttributeError):
+        watchdog = {"state": "unavailable", "armed": None}
     return {
         "schema_version": 1, "updated_at_utc": now.isoformat(),
         "sources": sources,
+        "low_voltage_monitor": watchdog,
         "summary": {
             "soc_percent": number(shunt.get("soc")),
             "fogstar_soc_percent": number(bms.get("battery_level")),
