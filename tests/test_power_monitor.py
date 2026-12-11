@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from polstation.web.power import snapshot, history
-from polstation.sensors.victron_collector import serialize, entry, publish
+from polstation.sensors.victron_collector import serialize, entry, publish, decoded_measurements
 
 
 class PowerReadTests(unittest.TestCase):
@@ -80,6 +80,38 @@ class PowerReadTests(unittest.TestCase):
             BULK = 1
         self.assertEqual(serialize({"charge_state": State.BULK, "bad": float("nan")}),
                          {"charge_state": "BULK", "bad": None})
+
+    def test_batteryprotect_getters_and_enum_serialization(self):
+        from enum import Enum
+
+        class Output(Enum):
+            ON = 1
+
+        class BatteryProtect:
+            def get_model_name(self): return "Smart BatteryProtect 12/24V-65A"
+            def get_input_voltage(self): return 13.26
+            def get_output_voltage(self): return 13.25
+            def get_output_state(self): return Output.ON
+            def get_device_state(self): return Output.ON
+            def get_alarm_reason(self): return "NO_ALARM"
+            def get_warning_reason(self): return "NO_ALARM"
+            def get_off_reason(self): return "NO_REASON"
+            def get_error_code(self): return "NO_ERROR"
+
+        values = decoded_measurements("batteryprotect", BatteryProtect())
+        self.assertEqual(values["input_voltage"], 13.26)
+        self.assertEqual(values["output_state"], "ON")
+        self.assertEqual(values["alarm_reason"], "NO_ALARM")
+
+    def test_batteryprotect_history_and_latest_are_separate(self):
+        publish(self.root, "batteryprotect", entry(
+            "batteryprotect", "live",
+            {"input_voltage": 13.26, "output_state": "ON"}))
+        latest = self.root / "power/victron/batteryprotect-latest.json"
+        self.assertTrue(latest.is_file())
+        self.assertEqual(json.loads(latest.read_text())["measurements"]["output_state"], "ON")
+        self.assertEqual(len(list((self.root / "power/victron/history").glob(
+            "batteryprotect-*.jsonl"))), 1)
 
     def test_victron_unavailable_entry_clears_values(self):
         result = entry("smartshunt", "unavailable", error_type="NoAdvertisement")
