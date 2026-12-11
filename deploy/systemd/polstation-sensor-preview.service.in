@@ -1,6 +1,6 @@
 # Replace @INSTALL_ROOT@ with the absolute installed release path.
 [Unit]
-Description=Polstation read-only BME280 and EPEVER preview producer
+Description=Polstation read-only BME280 environment preview producer
 After=local-fs.target
 PartOf=polstation-preview.target
 StartLimitIntervalSec=0
