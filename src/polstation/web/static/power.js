@@ -7,55 +7,95 @@ const powerValue = (v, digits, unit) => finitePower(v) ? `${v.toFixed(digits)} $
 const sourceState = s => s?.state === 'live' ? `Live · ${Math.round(s.age_seconds)}s old` : s?.state || 'unavailable';
 function setPower(id, text) { selectPower(id).textContent = text; }
 
+// Round axis spacing to readable engineering values rather than arbitrary decimals.
+function nicePowerStep(raw) {
+  const magnitude=Math.pow(10,Math.floor(Math.log10(Math.max(raw,1e-9))));
+  const scaled=raw/magnitude;
+  const factor=scaled<=1?1:scaled<=2?2:scaled<=2.5?2.5:scaled<=5?5:10;
+  return factor*magnitude;
+}
+function axisNumber(value,step) {
+  const decimals=step<0.01?3:step<0.1?2:step<1?1:0;
+  const n=Math.abs(value)<step/1000?0:value;
+  return n.toFixed(decimals);
+}
+
 function drawPowerGraph(id, rows, key, {positive=false}={}) {
-  const svg = selectPower(id);
+  const svg=selectPower(id);
   svg.replaceChildren();
-  const w=600, h=130, top=9, bottom=112, left=30, right=590;
-  const end=Date.now(), start=end-86400000;
-  const pts = rows.filter(r=>r.state==='live' && finitePower(r[key]))
+  const top=10,bottom=112,left=67,right=590;
+  const end=Date.now(),start=end-86400000;
+  const pts=rows.filter(r=>r.state==='live' && finitePower(r[key]))
     .map(r=>({t:Date.parse(r.time),v:r[key]}))
-    .filter(p=>Number.isFinite(p.t) && p.t>=start && p.t<=end).sort((a,b)=>a.t-b.t);
+    .filter(p=>Number.isFinite(p.t)&&p.t>=start&&p.t<=end)
+    .sort((a,b)=>a.t-b.t);
   const values=pts.map(p=>p.v);
-  if (positive) values.push(0);
-  const min=values.length ? Math.min(...values) : 0;
-  const max=values.length ? Math.max(...values) : 1;
-  const margin=Math.max((max-min)*.1, key==='soc' ? .3 : 1);
-  const lo=Math.min(min-margin, positive ? 0 : Infinity);
-  const hi=max+margin;
+  if(positive) values.push(0);
+  const min=values.length?Math.min(...values):0;
+  const max=values.length?Math.max(...values):1;
+  // An expanded range makes a nearly flat SOC or voltage trace readable.
+  const minimumSpan=key==='soc'?1:key==='voltage'?0.1:1;
+  const span=Math.max(max-min,minimumSpan);
+  let low=min-span*0.12, high=max+span*0.12;
+  if(positive) low=Math.min(low,0);
+  // Use sensible interval spacing and keep the whole measured range visible.
+  const step=nicePowerStep((high-low)/4);
+  const lo=Math.floor(low/step)*step;
+  const hi=Math.ceil(high/step)*step;
   const X=t=>left+(t-start)/(end-start)*(right-left);
   const Y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
-  const elem=(name,attrs,text)=>{const n=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;svg.append(n);return n;};
-  for (let i=0;i<=4;i++) {
-    const y=top+i*(bottom-top)/4;
-    elem('line',{x1:left,x2:right,y1:y,y2:y,stroke:'#496064','stroke-width':.6,'stroke-dasharray':'3 5'});
+  const elem=(name,attrs,label)=>{
+    const n=document.createElementNS(NS,name);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));
+    if(label!=null)n.textContent=label;
+    svg.append(n);
+    return n;
+  };
+  const unit=key==='soc'?'%':key==='voltage'?'V':'W';
+  // Label every horizontal gridline, with values aligned against the plot.
+  const ticks=Math.round((hi-lo)/step);
+  for(let i=0;i<=ticks;i++) {
+    const value=lo+step*i, y=Y(value);
+    elem('line',{x1:left,x2:right,y1:y,y2:y,stroke:'#496064',
+                 'stroke-width':.65,'stroke-dasharray':'3 5'});
+    elem('text',{x:left-7,y:y+3.5,'text-anchor':'end',fill:'#a2b3ba',
+                 'font-size':11},axisNumber(value,step));
   }
+  elem('line',{x1:left,x2:left,y1:top,y2:bottom,stroke:'#758b90','stroke-width':.8});
+  elem('text',{x:5,y:10,fill:'#a2b3ba','font-size':10},unit);
   for(const [i,label] of ['−24h','−18h','−12h','−6h','Now'].entries())
-    elem('text',{x:left+i*(right-left)/4,y:127,'text-anchor':i===0?'start':i===4?'end':'middle',fill:'#a2b3ba','font-size':10},label);
-  if (positive && lo<0 && hi>0) elem('line',{x1:left,x2:right,y1:Y(0),y2:Y(0),stroke:'#a2b3ba','stroke-width':1});
-  elem('text',{x:2,y:15,fill:'#a2b3ba','font-size':10},key==='soc'?'%':key==='voltage'?'V':'W');
-  // Break gaps on missing periods, including explicit failure records and intervals >150s.
-  let segment=[];
+    elem('text',{x:left+i*(right-left)/4,y:127,
+                 'text-anchor':i===0?'start':i===4?'end':'middle',
+                 fill:'#a2b3ba','font-size':10},label);
+  if(lo<0&&hi>0)
+    elem('line',{x1:left,x2:right,y1:Y(0),y2:Y(0),
+                 stroke:'#9aadb2','stroke-width':1.1});
+
+  // Break traces across missing samples, failures and gaps >150 seconds.
+  let segment=[],previous=null;
   function flush(){
-    if(segment.length>1) elem('polyline',{
-      points:segment.map(p=>`${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' '),
-      fill:'none',stroke:key==='soc'?'#9bd4bf':'#79bbd8','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'
-    });
-    else if(segment.length===1) elem('circle',{cx:X(segment[0].t),cy:Y(segment[0].v),r:2.3,fill:'#9bd4bf'});
+    if(segment.length>1)
+      elem('polyline',{points:segment.map(p=>`${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' '),
+           fill:'none',stroke:key==='soc'?'#9bd4bf':'#79bbd8',
+           'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});
+    else if(segment.length===1)
+      elem('circle',{cx:X(segment[0].t),cy:Y(segment[0].v),r:2.3,fill:'#9bd4bf'});
     segment=[];
   }
-  let previous=null;
-  for(const row of rows) {
-    const t=Date.parse(row.time), v=row[key];
-    if(!Number.isFinite(t) || t<start || t>end) continue;
-    if(row.state!=='live' || !finitePower(v)) {flush(); previous=null;continue;}
-    if(previous!==null && t-previous>150000) flush();
-    segment.push({t,v}); previous=t;
+  for(const row of rows){
+    const t=Date.parse(row.time),v=row[key];
+    if(!Number.isFinite(t)||t<start||t>end)continue;
+    if(row.state!=='live'||!finitePower(v)){flush();previous=null;continue;}
+    if(previous!==null&&t-previous>150000)flush();
+    segment.push({t,v});previous=t;
   }
   flush();
-  if(!pts.length) elem('text',{x:310,y:70,'text-anchor':'middle',fill:'#a2b3ba','font-size':14},'No recorded samples');
-  if(pts.length) {
-    const a=pts[pts.length-1];
-    elem('circle',{cx:X(a.t),cy:Y(a.v),r:3,fill:'#edf3f4'});
+  if(!pts.length)
+    elem('text',{x:310,y:70,'text-anchor':'middle',fill:'#a2b3ba',
+                 'font-size':14},'No recorded samples');
+  else {
+    const latest=pts[pts.length-1];
+    elem('circle',{cx:X(latest.t),cy:Y(latest.v),r:3,fill:'#edf3f4'});
   }
 }
 
