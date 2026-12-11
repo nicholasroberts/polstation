@@ -8,6 +8,7 @@ SOURCES = {
     "fogstar": "fogstar/latest.json",
     "smartshunt": "victron/smartshunt-latest.json",
     "smartsolar": "victron/smartsolar-latest.json",
+    "batteryprotect": "victron/batteryprotect-latest.json",
 }
 
 
@@ -49,6 +50,7 @@ def snapshot(root, now=None):
     shunt = sources["smartshunt"]["values"]
     solar = sources["smartsolar"]["values"]
     bms = sources["fogstar"]["values"]
+    protect = sources["batteryprotect"]["values"]
     voltage = number(shunt.get("voltage"))
     current = number(shunt.get("current"))
     runtime = number(shunt.get("remaining_mins"))
@@ -71,6 +73,14 @@ def snapshot(root, now=None):
             "fogstar_problem": bms.get("problem"),
             "shunt_alarm": str(shunt["alarm"]).split(".")[-1] if shunt.get("alarm") is not None else None,
             "mppt_error": str(solar["charger_error"]).split(".")[-1] if solar.get("charger_error") is not None else None,
+            "batteryprotect_input_voltage_v": number(protect.get("input_voltage")),
+            "batteryprotect_output_voltage_v": number(protect.get("output_voltage")),
+            "batteryprotect_output_state": protect.get("output_state"),
+            "batteryprotect_device_state": protect.get("device_state"),
+            "batteryprotect_alarm": protect.get("alarm_reason"),
+            "batteryprotect_warning": protect.get("warning_reason"),
+            "batteryprotect_off_reason": protect.get("off_reason"),
+            "batteryprotect_error": protect.get("error_code"),
         },
     }
 
@@ -88,6 +98,7 @@ def history(root, now=None, hours=24, max_points=1440):
         "smartshunt": Path(root) / "power/victron/history",
         "smartsolar": Path(root) / "power/victron/history",
         "fogstar": Path(root) / "power/fogstar/history",
+        "batteryprotect": Path(root) / "power/victron/history",
     }
     for name, folder in paths.items():
         rows = []
@@ -114,9 +125,17 @@ def history(root, now=None, hours=24, max_points=1440):
                                     row.update({"solar_power_w": number(values.get("solar_power")),
                                                 "charging_current_a": number(values.get("battery_charging_current")),
                                                 "charge_state": values.get("charge_state")})
-                                else:
+                                elif name == "fogstar":
                                     row.update({"soc": number(values.get("battery_level")),
-                                                "voltage": number(values.get("voltage"))})
+                                                "voltage": number(values.get("voltage")),
+                                                "current": number(values.get("current"))})
+                                else:
+                                    row.update({"input_voltage": number(values.get("input_voltage")),
+                                                "output_voltage": number(values.get("output_voltage")),
+                                                "output_state": values.get("output_state"),
+                                                "device_state": values.get("device_state"),
+                                                "alarm_reason": values.get("alarm_reason"),
+                                                "warning_reason": values.get("warning_reason")})
                                 rows.append(row)
                         except (ValueError, TypeError):
                             continue
