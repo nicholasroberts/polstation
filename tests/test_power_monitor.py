@@ -55,7 +55,7 @@ class PowerReadTests(unittest.TestCase):
         folder = self.root / "power/victron/history"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"batteryprotect-{self.now.date()}.jsonl").write_text(
-            json.dumps(self.record(values)) + "\\n")
+            json.dumps(self.record(values)) + "\n")
         rows = history(self.root, self.now)["series"]["batteryprotect"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["output_state"], "ON")
