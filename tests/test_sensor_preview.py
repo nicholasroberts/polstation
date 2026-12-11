@@ -26,8 +26,8 @@ class SensorPreviewTests(unittest.TestCase):
         with patch("polstation.sensors.preview.logger"):
             snapshot = sensor_snapshot(config, {"bme280": bad})
         self.assertEqual(snapshot["sensors"]["bme280"]["state"], "unavailable")
-        self.assertIn("adapter disconnected", snapshot["sensors"]["epever"]["error"])
-        self.assertEqual(snapshot["sensors"]["epever"]["values"], {})
+        self.assertIn("adapter disconnected", snapshot["sensors"]["bme280"]["error"])
+        self.assertEqual(snapshot["sensors"]["bme280"]["values"], {})
 
     def test_publisher_replaces_one_bounded_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
