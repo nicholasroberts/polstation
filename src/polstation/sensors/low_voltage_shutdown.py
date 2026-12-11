@@ -113,7 +113,7 @@ def main(argv=None):
             "smartshunt_voltage_v": shunt["voltage"] if shunt else None,
             "fogstar_voltage_v": fogstar["voltage"] if fogstar else None,
         }
-        write_json(root / "low-voltage-monitor-latest.json", status, replace=True)
+        write_json(root / "low-voltage-monitor-latest.json", status, replace=True, mode=0o640)
         LOG.info("low-voltage monitor %s shunt=%s fogstar=%s execute=%s",
                  result, shunt["voltage"] if shunt else None,
                  fogstar["voltage"] if fogstar else None, args.execute)
@@ -126,7 +126,7 @@ def main(argv=None):
                 "dry_run": not args.execute,
             }
             event_path = root / "low-voltage-shutdown-event.json"
-            write_json(event_path, event, replace=True)
+            write_json(event_path, event, replace=True, mode=0o640)
             if args.execute:
                 LOG.critical("Confirmed low battery; initiating graceful systemd poweroff")
                 subprocess.run(["/usr/bin/systemctl", "poweroff"], check=True)
