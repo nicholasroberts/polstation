@@ -1,0 +1,19 @@
+[Unit]
+Description=Polstation low-voltage shutdown watchdog (commissioning: DRY RUN)
+After=polstation-victron-trial.service polstation-fogstar-trial.service
+Wants=polstation-victron-trial.service polstation-fogstar-trial.service
+ConditionPathExists=/home/admin/polstation-power-test/power/victron/smartshunt-latest.json
+
+[Service]
+Type=simple
+User=root
+ExecStart=/home/admin/polstation-upgrade-test/.venv/bin/polstation-low-voltage-monitor --state-root /home/admin/polstation-power-test --threshold 12.1 --confirmation-seconds 180 --interval 30
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+ProtectHome=read-only
+ReadWritePaths=/home/admin/polstation-power-test/power
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
