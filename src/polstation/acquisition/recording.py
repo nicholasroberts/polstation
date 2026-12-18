@@ -564,7 +564,7 @@ def run(config, stop, *, once=False, recorder_factory=VmbMono12Recorder):
                     )
                 else:
                     _publish_state(
-                        state_path, config, "capturing",
+                        state_path, config, "wiping" if wiper is not None else "capturing",
                         next_acquisition_at_utc=None,
                         applied_exposure_us=exposure_us,
                         next_exposure_us=exposure_us,
@@ -576,6 +576,14 @@ def run(config, stop, *, once=False, recorder_factory=VmbMono12Recorder):
                                 break
                         if stop.is_set():
                             break
+                        if wiper is not None:
+                            _publish_state(
+                                state_path, config, "capturing",
+                                next_acquisition_at_utc=None,
+                                applied_exposure_us=exposure_us,
+                                next_exposure_us=exposure_us,
+                                **retained,
+                            )
                         result = record_observation(
                             config, recorder.capture_attempt, exposure_us,
                             scheduled_for_utc=scheduled,
