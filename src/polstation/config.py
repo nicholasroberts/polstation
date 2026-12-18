@@ -19,6 +19,15 @@ DEFAULT_CAMERA_PREVIEW = {
 
 DEFAULT_POLARIZATION_PREVIEW = {"instrument_matrix": None}
 
+# Remains disabled until the GPIO hardware and startup state are verified.
+DEFAULT_WIPER = {
+    "enabled": False,
+    "gpio_bcm": 17,
+    "wipes": 2,
+    "pulse_seconds": 0.5,
+    "park_wait_seconds": 5.0,
+}
+
 DEFAULT_OBSERVATION_CAPTURE = {
     "interval_seconds": 600,
     "exposure_mode": "fixed",
@@ -226,6 +235,25 @@ def load_config(path):
             )
         if not config["provenance"].get("calibration_id"):
             raise ValueError("instrument matrix requires provenance.calibration_id")
+    wiper = config.setdefault("wiper", DEFAULT_WIPER.copy())
+    if not isinstance(wiper, dict):
+        raise ValueError("wiper configuration must be a mapping")
+    for key, default in DEFAULT_WIPER.items():
+        wiper.setdefault(key, default)
+    if type(wiper["enabled"]) is not bool:
+        raise ValueError("wiper.enabled must be a boolean")
+    if type(wiper["gpio_bcm"]) is not int or wiper["gpio_bcm"] != 17:
+        raise ValueError("wiper GPIO is reserved to BCM17 (physical pin 11)")
+    if type(wiper["wipes"]) is not int or not 1 <= wiper["wipes"] <= 3:
+        raise ValueError("wiper.wipes must be 1 to 3")
+    for name, minimum, maximum in (
+        ("pulse_seconds", 0.1, 1.0),
+        ("park_wait_seconds", 3.0, 15.0),
+    ):
+        value = wiper[name]
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or not minimum <= value <= maximum):
+            raise ValueError(f"wiper.{name} must be between {minimum} and {maximum} seconds")
     positive(config["storage"]["minimum_free_bytes"], "minimum_free_bytes")
     positive(config["dashboard"]["stale_after_seconds"], "stale_after_seconds")
     if config["dashboard"]["host"] != "127.0.0.1":
