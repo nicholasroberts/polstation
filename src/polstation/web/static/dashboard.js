@@ -77,15 +77,16 @@ function elapsed(seconds) {
 }
 function renderRecorder(data) {
   const recorder = data.recorder || {state: 'unavailable'};
-  const active = ['waiting', 'capturing'].includes(recorder.state);
+  const active = ['waiting', 'wiping', 'capturing'].includes(recorder.state);
   const labels = {
-    waiting: 'Armed', capturing: 'Capturing', complete: 'Complete',
+    waiting: 'Armed', wiping: 'Wiping', capturing: 'Capturing', complete: 'Complete',
     failed: 'Fault', low_disk: 'Paused', stopped: 'Stopped',
     stale: 'Stale', unavailable: 'Off'
   };
   document.querySelector('#recording-state').textContent = labels[recorder.state] || recorder.state;
   let note = 'not started';
   if (recorder.state === 'capturing') note = 'three raw frames';
+  else if (recorder.state === 'wiping') note = 'two self-parking wipes before exposure';
   else if (recorder.state === 'waiting' && Number.isFinite(recorder.time_until_next_acquisition_seconds)) note = `${recorder.last_attempt_state === 'failed' ? 'last failed · ' : ''}next in ${elapsed(recorder.time_until_next_acquisition_seconds)}`;
   else if (recorder.state === 'failed') note = recorder.last_error || 'last attempt failed';
   else if (recorder.state === 'low_disk') note = 'low disk · no deletion';
