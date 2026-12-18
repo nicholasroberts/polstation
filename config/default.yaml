@@ -31,6 +31,14 @@ observation_capture:
   timeout_margin_seconds: 10
   maximum_capture_attempts: 3
   stream_bytes_per_second: null  # Commission on the deployed camera network before setting.
+# Disabled by default. Commission GPIO17 and fit a physical pulldown before enabling.
+# Two 0.5 s pulses, with 5 s for self-parking after each pulse.
+wiper:
+  enabled: false
+  gpio_bcm: 17  # Physical pin 11; active-HIGH DFR0473 relay
+  wipes: 2
+  pulse_seconds: 0.5
+  park_wait_seconds: 5.0
 polarization_preview:
   instrument_matrix: null  # Optional provisional diagnostic calibration; see docs/calibration.md.
 cameras:
