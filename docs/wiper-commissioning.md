@@ -57,10 +57,14 @@ access; `admin` success does not establish `polstation` access.
 Only one process may control GPIO17. Retire any separate wiper test
 scripts/services before enabling.
 
-The two wipes start on the scheduled UTC observation slot, so image
-acquisition begins about 11 seconds later. For exact image timestamps,
-use the observation manifest's actual capture times rather than the
-scheduled slot.
+In scheduled mode, two wipes begin **11 seconds before** the UTC
+observation slot (2 × [0.5 s pulse + 5 s park wait]). Camera acquisition
+waits until the actual UTC slot; if the recorder starts too late to
+complete both wipes, it skips that slot and schedules the next one.
+GPIO or scheduling delays may still cause a late capture; the recorder
+logs a warning if it exceeds one second. The `--once` diagnostic mode
+wipes and captures immediately without waiting for a UTC slot.
+Actual capture timestamps are recorded in each observation manifest.
 
 ## Pre-deployment verification
 
@@ -70,7 +74,13 @@ scheduled slot.
 3. Run `python -m pytest -q tests/test_wiper.py tests/test_recording.py`
    in the development checkout. These tests use fake GPIO; they do not
    energize the wiper.
-4. Check `systemctl cat polstation-observation-recorder.service` for
+4. Configure a writable working directory for the `polstation` service;
+   `lgpio` fails when its process starts from a read-only release directory.
+   Use the validated systemd override:
+   `RuntimeDirectory=polstation-recorder`,
+   `RuntimeDirectoryMode=0700`,
+   `WorkingDirectory=/run/polstation-recorder`.
+   Check `systemctl cat polstation-observation-recorder.service` for
    user, `PrivateDevices`, `DevicePolicy` and other sandbox restrictions,
    and `id polstation` for GPIO device permission groups.
 5. Test GPIO17 OFF initialization with a staged, isolated release
