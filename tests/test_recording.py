@@ -14,6 +14,7 @@ from polstation.acquisition.recording import (
     _next_exposure,
     exposure_timeout_ms,
     next_utc_slot,
+    next_wiper_slot,
     record_observation,
     run,
 )
@@ -133,6 +134,21 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(_next_exposure(15_000, 2880, settings), 15_000)
         self.assertEqual(_next_exposure(15_000, 0, settings), 30_000)
         self.assertEqual(_next_exposure(120_000_000, 0, settings), 120_000_000)
+
+    def test_wiper_slots_reserve_full_pre_capture_window(self):
+        # At 10:09:40, the 11-second wipe fits before 10:10 UTC.
+        at = lambda second: datetime(
+            2026, 10, 19, 10, 9, second, tzinfo=timezone.utc
+        )
+        self.assertEqual(
+            next_wiper_slot(at(40), 600, 11.0),
+            datetime(2026, 10, 19, 10, 10, tzinfo=timezone.utc),
+        )
+        # Starting too near 10:10 skips that slot instead of wiping late.
+        self.assertEqual(
+            next_wiper_slot(at(55), 600, 11.0),
+            datetime(2026, 10, 19, 10, 20, tzinfo=timezone.utc),
+        )
 
     def test_once_run_publishes_completed_recorder_state(self):
         capture = self.capture
