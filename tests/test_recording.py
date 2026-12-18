@@ -166,5 +166,80 @@ class RecordingTests(unittest.TestCase):
         self.assertTrue((observation / "manifest.json").is_file())
 
 
+    def test_enabled_wiper_runs_before_camera_capture(self):
+        events = []
+        self.config["wiper"]["enabled"] = True
+
+        class FakeWiper:
+            def __enter__(self):
+                events.append("gpio-initialized-off")
+                return self
+
+            def __exit__(self, *args):
+                events.append("gpio-released")
+
+            def wipe_before_observation(self, stop):
+                events.append("two-wipes")
+                return True
+
+        capture = self.capture
+        class FakeRecorder:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def capture_attempt(self, *args):
+                events.append("camera")
+                return capture(*args)
+
+        with patch("polstation.acquisition.recording.free_bytes", return_value=10**12), \
+             patch("polstation.acquisition.recording.WiperController", return_value=FakeWiper()):
+            run(self.config, threading.Event(), once=True,
+                recorder_factory=lambda config: FakeRecorder())
+
+        self.assertEqual(events[0], "gpio-initialized-off")
+        self.assertEqual(events[1:3], ["two-wipes", "camera"])
+        self.assertEqual(events[-1], "gpio-released")
+
+    def test_wiper_failure_skips_image_capture(self):
+        from polstation.acquisition.wiper import WiperError
+        self.config["wiper"]["enabled"] = True
+        captured = []
+
+        class FakeWiper:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def wipe_before_observation(self, stop):
+                raise WiperError("simulated relay failure")
+
+        class FakeRecorder:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def capture_attempt(self, *args):
+                captured.append(True)
+                raise AssertionError("camera must not capture when wiping fails")
+
+        with patch("polstation.acquisition.recording.free_bytes", return_value=10**12), \
+             patch("polstation.acquisition.recording.WiperController", return_value=FakeWiper()):
+            run(self.config, threading.Event(), once=True,
+                recorder_factory=lambda config: FakeRecorder())
+
+        self.assertEqual(captured, [])
+        state = json.loads((Path(self.config["storage"]["state_root"])
+                            / "observation-recorder.json").read_text())
+        self.assertEqual(state["last_attempt_state"], "failed-wiper")
+        self.assertIn("simulated relay failure", state["last_error"])
+
+
 if __name__ == "__main__":
     unittest.main()
