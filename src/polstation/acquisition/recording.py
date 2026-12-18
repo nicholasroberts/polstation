@@ -17,6 +17,7 @@ import threading
 import uuid
 
 from polstation.cameras.preview import _feature, _parallel_camera_calls, _read_feature
+from polstation.acquisition.wiper import WiperController, WiperError
 from polstation.config import load_config
 from polstation.logging.setup import configure
 from polstation.storage.layout import free_bytes, prepare
@@ -518,91 +519,118 @@ def run(config, stop, *, once=False, recorder_factory=VmbMono12Recorder):
             "failed_observation_relative_path"
         ),
     }
-    with recorder_factory(config) as recorder:
-        while not stop.is_set():
-            if once:
-                scheduled = datetime.now(timezone.utc)
-            else:
-                scheduled = next_utc_slot(
-                    datetime.now(timezone.utc), settings["interval_seconds"]
-                )
-                while not stop.is_set():
-                    remaining = (scheduled - datetime.now(timezone.utc)).total_seconds()
-                    if remaining <= 0:
+    # The GPIO output is acquired once per recorder process. Its normally-off
+    # state is initialized before any camera capture, and released on every exit.
+    # The production configuration leaves this disabled until supervised testing.
+    wiper_context = (
+        WiperController(config["wiper"]) if config.get("wiper", {}).get("enabled")
+        else ExitStack()
+    )
+    with wiper_context as wiper:
+        with recorder_factory(config) as recorder:
+            while not stop.is_set():
+                if once:
+                    scheduled = datetime.now(timezone.utc)
+                else:
+                    scheduled = next_utc_slot(
+                        datetime.now(timezone.utc), settings["interval_seconds"]
+                    )
+                    while not stop.is_set():
+                        remaining = (scheduled - datetime.now(timezone.utc)).total_seconds()
+                        if remaining <= 0:
+                            break
+                        _publish_state(
+                            state_path, config, "waiting",
+                            next_acquisition_at_utc=scheduled.isoformat(),
+                            applied_exposure_us=exposure_us,
+                            next_exposure_us=exposure_us,
+                            **retained,
+                        )
+                        stop.wait(min(remaining, config["acquisition"]["heartbeat_seconds"]))
+                    if stop.is_set():
                         break
-                    _publish_state(
-                        state_path, config, "waiting",
-                        next_acquisition_at_utc=scheduled.isoformat(),
-                        applied_exposure_us=exposure_us,
-                        next_exposure_us=exposure_us,
-                        **retained,
-                    )
-                    stop.wait(min(remaining, config["acquisition"]["heartbeat_seconds"]))
-                if stop.is_set():
-                    break
-            if free_bytes(config) < config["storage"]["minimum_free_bytes"]:
-                logger.error("Low disk space; observation skipped and existing data retained")
-                retained.update({
-                    "last_attempt_state": "skipped-low-disk",
-                    "last_error": "minimum free-space threshold reached; capture skipped",
-                })
-                _publish_state(
-                    state_path, config, "low_disk",
-                    next_acquisition_at_utc=None,
-                    applied_exposure_us=exposure_us,
-                    next_exposure_us=exposure_us,
-                    **retained,
-                )
-            else:
-                _publish_state(
-                    state_path, config, "capturing",
-                    next_acquisition_at_utc=None,
-                    applied_exposure_us=exposure_us,
-                    next_exposure_us=exposure_us,
-                    **retained,
-                )
-                try:
-                    result = record_observation(
-                        config, recorder.capture_attempt, exposure_us,
-                        scheduled_for_utc=scheduled,
-                    )
-                    exposure_us = result["next_exposure_us"]
-                    manifest = result["manifest"]
-                    retained = {
-                        "last_acquisition_at_utc": manifest["completed_at_utc"],
-                        "last_observation_id": manifest["observation_id"],
-                        "last_observation_relative_path": str(
-                            result["path"].relative_to(config["storage"]["data_root"])
-                        ),
-                        "last_attempt_state": "complete",
-                        "last_error": None,
-                        "failed_observation_relative_path": None,
-                    }
-                    _publish_state(
-                        state_path, config, "waiting" if not once else "complete",
-                        next_acquisition_at_utc=None,
-                        applied_exposure_us=manifest["capture"]["exposure_requested_us"],
-                        next_exposure_us=exposure_us,
-                        **retained,
-                    )
-                except ObservationCaptureError as error:
-                    logger.exception("Observation failed; partial bundle retained at %s", error.path)
+                if free_bytes(config) < config["storage"]["minimum_free_bytes"]:
+                    logger.error("Low disk space; observation skipped and existing data retained")
                     retained.update({
-                        "last_attempt_state": "failed",
-                        "last_error": str(error),
-                        "failed_observation_relative_path": str(
-                            error.path.relative_to(config["storage"]["data_root"])
-                        ),
+                        "last_attempt_state": "skipped-low-disk",
+                        "last_error": "minimum free-space threshold reached; capture skipped",
                     })
                     _publish_state(
-                        state_path, config, "failed",
+                        state_path, config, "low_disk",
                         next_acquisition_at_utc=None,
                         applied_exposure_us=exposure_us,
                         next_exposure_us=exposure_us,
                         **retained,
                     )
-            if once:
-                return
+                else:
+                    _publish_state(
+                        state_path, config, "capturing",
+                        next_acquisition_at_utc=None,
+                        applied_exposure_us=exposure_us,
+                        next_exposure_us=exposure_us,
+                        **retained,
+                    )
+                    try:
+                        if wiper is not None:
+                            if not wiper.wipe_before_observation(stop):
+                                break
+                        if stop.is_set():
+                            break
+                        result = record_observation(
+                            config, recorder.capture_attempt, exposure_us,
+                            scheduled_for_utc=scheduled,
+                        )
+                        exposure_us = result["next_exposure_us"]
+                        manifest = result["manifest"]
+                        retained = {
+                            "last_acquisition_at_utc": manifest["completed_at_utc"],
+                            "last_observation_id": manifest["observation_id"],
+                            "last_observation_relative_path": str(
+                                result["path"].relative_to(config["storage"]["data_root"])
+                            ),
+                            "last_attempt_state": "complete",
+                            "last_error": None,
+                            "failed_observation_relative_path": None,
+                        }
+                        _publish_state(
+                            state_path, config, "waiting" if not once else "complete",
+                            next_acquisition_at_utc=None,
+                            applied_exposure_us=manifest["capture"]["exposure_requested_us"],
+                            next_exposure_us=exposure_us,
+                            **retained,
+                        )
+                    except WiperError as error:
+                        logger.exception("Pre-observation wiper failed; camera capture skipped")
+                        retained.update({
+                            "last_attempt_state": "failed-wiper",
+                            "last_error": str(error),
+                            "failed_observation_relative_path": None,
+                        })
+                        _publish_state(
+                            state_path, config, "failed",
+                            next_acquisition_at_utc=None,
+                            applied_exposure_us=exposure_us,
+                            next_exposure_us=exposure_us,
+                            **retained,
+                        )
+                    except ObservationCaptureError as error:
+                        logger.exception("Observation failed; partial bundle retained at %s", error.path)
+                        retained.update({
+                            "last_attempt_state": "failed",
+                            "last_error": str(error),
+                            "failed_observation_relative_path": str(
+                                error.path.relative_to(config["storage"]["data_root"])
+                            ),
+                        })
+                        _publish_state(
+                            state_path, config, "failed",
+                            next_acquisition_at_utc=None,
+                            applied_exposure_us=exposure_us,
+                            next_exposure_us=exposure_us,
+                            **retained,
+                        )
+                if once:
+                    return
     _publish_state(
         state_path, config, "stopped",
         next_acquisition_at_utc=None,
