@@ -2,7 +2,7 @@
 import argparse
 from array import array
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from datetime import datetime, timezone
 import hashlib
 from importlib.metadata import version
@@ -524,7 +524,7 @@ def run(config, stop, *, once=False, recorder_factory=VmbMono12Recorder):
     # The production configuration leaves this disabled until supervised testing.
     wiper_context = (
         WiperController(config["wiper"]) if config.get("wiper", {}).get("enabled")
-        else ExitStack()
+        else nullcontext()
     )
     with wiper_context as wiper:
         with recorder_factory(config) as recorder:
