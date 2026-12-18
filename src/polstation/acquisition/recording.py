@@ -46,6 +46,14 @@ def next_utc_slot(now, interval_seconds):
     return datetime.fromtimestamp(next_timestamp, timezone.utc)
 
 
+def next_wiper_slot(now, interval_seconds, lead_seconds):
+    """Select the next UTC slot with a complete pre-wipe window remaining."""
+    return next_utc_slot(
+        datetime.fromtimestamp(now.timestamp() + lead_seconds, timezone.utc),
+        interval_seconds,
+    )
+
+
 def _sha256(path):
     digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
@@ -532,11 +540,28 @@ def run(config, stop, *, once=False, recorder_factory=VmbMono12Recorder):
                 if once:
                     scheduled = datetime.now(timezone.utc)
                 else:
-                    scheduled = next_utc_slot(
-                        datetime.now(timezone.utc), settings["interval_seconds"]
+                    lead_seconds = (
+                        config["wiper"]["wipes"] * (
+                            config["wiper"]["pulse_seconds"]
+                            + config["wiper"]["park_wait_seconds"]
+                        ) if wiper is not None else 0
+                    )
+                    scheduled = (
+                        next_wiper_slot(
+                            datetime.now(timezone.utc),
+                            settings["interval_seconds"], lead_seconds,
+                        ) if wiper is not None
+                        else next_utc_slot(
+                            datetime.now(timezone.utc), settings["interval_seconds"]
+                        )
+                    )
+                    # With wiping enabled, start sufficiently before the
+                    # scheduled UTC camera slot; otherwise retain old timing.
+                    trigger_at = datetime.fromtimestamp(
+                        scheduled.timestamp() - lead_seconds, timezone.utc
                     )
                     while not stop.is_set():
-                        remaining = (scheduled - datetime.now(timezone.utc)).total_seconds()
+                        remaining = (trigger_at - datetime.now(timezone.utc)).total_seconds()
                         if remaining <= 0:
                             break
                         _publish_state(
@@ -576,6 +601,19 @@ def run(config, stop, *, once=False, recorder_factory=VmbMono12Recorder):
                                 break
                         if stop.is_set():
                             break
+                        if wiper is not None and not once:
+                            # Do not start camera exposures before the UTC slot.
+                            remaining = (scheduled - datetime.now(timezone.utc)).total_seconds()
+                            if remaining > 0 and stop.wait(remaining):
+                                break
+                            if stop.is_set():
+                                break
+                            lateness = (datetime.now(timezone.utc) - scheduled).total_seconds()
+                            if lateness > 1:
+                                logger.warning(
+                                    "Wiper finished %.2fs after scheduled UTC slot",
+                                    lateness,
+                                )
                         if wiper is not None:
                             _publish_state(
                                 state_path, config, "capturing",
